@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cài đặt - Notepad</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="form-page">
+    <div class="notepad-wrapper form-card">
+        <div class="top-bar">
+            <a href="/" class="brand">
+                <i class="fas fa-moon"></i>
+                <span>notepad</span>
+            </a>
+        </div>
+        <form class="page-form" id="configForm" novalidate>
+            <h1 class="page-title">Cài đặt</h1>
+            <span class="form-hint" id="configOwner">Đang tải...</span>
+            <div class="field">Theme
+                <div class="radio-group">
+                    <label class="radio-row"><input type="radio" name="theme" value="light"> Light</label>
+                    <label class="radio-row"><input type="radio" name="theme" value="dark"> Dark</label>
+                </div>
+            </div>
+            <label class="field">Font Size (11–28)
+                <input type="number" name="fontSize" min="11" max="28" step="1" required>
+            </label>
+            <label class="check-row">
+                <input type="checkbox" name="autoSave">
+                Auto Save
+            </label>
+            <span class="form-hint">Tắt Auto Save: nhấn Ctrl/Cmd + S để lưu.</span>
+            <div class="form-error" id="formError" role="alert"></div>
+            <button type="submit" class="badge-btn btn-block" disabled>Lưu</button>
+            <div class="form-links">
+                <a href="/">← Quay lại Notepad</a>
+            </div>
+        </form>
+    </div>
+
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/config.js"></script>
+</body>
+</html>

@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Notepad</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" id="hljs-theme">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.2/marked.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.0.6/purify.min.js"></script>
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body>
+
+    <div class="notepad-wrapper" id="notepadWrapper">
+        <!-- Top Toolbar -->
+        <div class="top-bar">
+            <div class="brand-group">
+                <button class="tool-btn" onclick="toggleSidebar()" title="Ẩn/Hiện danh sách ghi chú"><i class="fas fa-bars"></i></button>
+                <a href="#" class="brand" onclick="createNewNote(); return false;">
+                    <i class="fas fa-moon"></i>
+                    <span>notepad</span>
+                </a>
+            </div>
+
+            <div class="top-actions">
+                <!-- Dropdown chọn ngôn ngữ code -->
+                <select id="languageSelect" class="lang-select" title="Chọn ngôn ngữ">
+                    <option value="plaintext" selected>Text Normal</option>
+                    <option value="javascript">JavaScript</option>
+                    <option value="typescript">TypeScript</option>
+                    <option value="python">Python</option>
+                    <option value="html">HTML / XML</option>
+                    <option value="css">CSS</option>
+                    <option value="sql">SQL</option>
+                    <option value="json">JSON</option>
+                    <option value="java">Java</option>
+                    <option value="cpp">C / C++</option>
+                    <option value="csharp">C#</option>
+                    <option value="php">PHP</option>
+                    <option value="bash">Bash / Shell</option>
+                </select>
+
+                <button class="tool-btn" onclick="createNewNote()" title="Tạo ghi chú mới"><i class="fas fa-plus"></i></button>
+                <button class="tool-btn" id="lockBtn" onclick="lockNote()" title="Đặt mật khẩu cho ghi chú"><i class="fas fa-unlock"></i></button>
+                <button class="tool-btn" onclick="renameNote()" title="Đặt tên ghi chú"><i class="fas fa-pen"></i></button>
+                <button class="tool-btn" onclick="editNoteUrl()" title="Thay đổi URL ghi chú"><i class="fas fa-globe"></i></button>
+                <button class="tool-btn" onclick="toggleLineNumbers()" title="Ẩn/Hiện số dòng (Line numbers)"><i class="fas fa-list-ol"></i></button>
+                <button class="tool-btn" onclick="toggleMonospace()" title="Chuyển đổi font Monospace">MO</button>
+                <button class="tool-btn" onclick="toggleDarkMode()" title="Chế độ Sáng / Tối"><i class="fas fa-lightbulb"></i></button>
+                <button class="tool-btn" onclick="downloadNote()" title="Tải file xuống (.txt)"><i class="fas fa-download"></i></button>
+                <button class="badge-btn" onclick="clearFormatting()">Clear All</button>
+                <a class="tool-btn" href="/config" title="Cài đặt"><i class="fas fa-cog"></i></a>
+                <span class="user-area" id="userArea"></span>
+            </div>
+        </div>
+
+        <div class="main-area" id="mainArea">
+        <aside class="sidebar" id="sidebar">
+            <div class="sidebar-head">
+                <input type="search" id="searchInput" class="search-input" placeholder="Tìm ghi chú...">
+                <button class="tool-btn" onclick="createNewNote()" title="Tạo ghi chú mới"><i class="fas fa-plus"></i></button>
+            </div>
+            <ul class="note-list" id="noteList"></ul>
+            <div class="note-empty" id="noteEmpty">Không có ghi chú</div>
+        </aside>
+        <div class="sidebar-backdrop" onclick="toggleSidebar()"></div>
+
+        <!-- Main Editor -->
+        <div class="editor-container" id="editorContainer">
+            <div class="line-numbers" id="lineNumbers">1</div>
+            
+            <div class="code-wrapper" id="codeWrapper">
+                <pre id="highlight-layer" aria-hidden="true"><code id="highlight-code"></code></pre>
+                <textarea id="editor" spellcheck="false" placeholder="Nhập nội dung ghi chú hoặc dán code tại đây..."></textarea>
+            </div>
+
+            <div id="markdown-preview"></div>
+
+            <!-- Bottom-right floating controls -->
+            <div class="floating-controls">
+                <button class="mini-btn" onclick="toggleFullscreen()" title="Toàn màn hình"><i class="fas fa-expand-alt"></i></button>
+                <button class="mini-btn" onclick="changeFontSize(1)" title="Tăng cỡ chữ">+</button>
+                <button class="mini-btn" onclick="changeFontSize(-1)" title="Giảm cỡ chữ">−</button>
+                <button class="mini-btn" id="btnMarkdown" onclick="setViewMode('markdown')" title="Xem trước Markdown">MarkDown</button>
+                <button class="mini-btn active" id="btnCode" onclick="setViewMode('editor')" title="Chế độ soạn thảo / Code">Code</button>
+            </div>
+        </div>
+        </div>
+
+        <!-- Footer inside Notepad Card -->
+        <div class="card-footer">
+            <div class="link-buttons">
+                <button class="action-link-btn" onclick="copyShareLink('edit')">
+                    <i class="fas fa-link"></i> Editable Link
+                </button>
+                <button class="action-link-btn" onclick="copyShareLink('view')">
+                    <i class="fas fa-share"></i> Share Link
+                </button>
+            </div>
+
+            <div class="stats-bar">
+                <div>
+                    <strong>Lines:</strong> <span id="lineCount">1</span> &nbsp;|&nbsp;
+                    <strong>Words:</strong> <span id="wordCount">0</span> &nbsp;|&nbsp;
+                    <strong>Chars:</strong> <span id="charCount">0</span>
+                </div>
+                <div>
+                    <strong>Last Updated:</strong> <span id="lastUpdated">Just now</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Page Links -->
+    <div class="page-footer">
+        <a href="#" onclick="return false;">Privacy</a> &ndash;
+        <a href="#" onclick="return false;">Terms</a> &ndash;
+        <a href="#" onclick="return false;">Contact Us</a> &ndash;
+        <a href="#" onclick="return false;">About Us</a>
+    </div>
+
+    <div class="modal-backdrop" id="modal" hidden>
+        <form class="modal-card page-form" id="modalForm" novalidate>
+            <div class="page-title" id="modalTitle"></div>
+            <div class="modal-message" id="modalMessage" hidden></div>
+            <label class="field" id="modalField">
+                <span id="modalLabel"></span>
+                <div class="input-group">
+                    <span class="input-prefix" id="modalPrefix"></span>
+                    <input type="text" id="modalInput" autocomplete="off">
+                </div>
+            </label>
+            <label class="field" id="modalField2" hidden>
+                <span id="modalLabel2"></span>
+                <div class="input-group">
+                    <input type="password" id="modalInput2" autocomplete="new-password">
+                </div>
+            </label>
+            <div class="form-hint" id="modalHint"></div>
+            <div class="form-error" id="modalError"></div>
+            <div class="modal-actions">
+                <span class="modal-extras" id="modalExtras"></span>
+                <button type="button" class="action-link-btn" id="modalCancel">Hủy</button>
+                <button type="submit" class="badge-btn" id="modalSubmit">Lưu</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="toast" id="toast">Đã sao chép liên kết!</div>
+
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

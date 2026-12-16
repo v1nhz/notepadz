@@ -1,0 +1,752 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Notepad Online - Text & Code Editor</title>
+    <!-- Font Awesome cho các icon giống ảnh -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Highlight.js để tô màu cú pháp code -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" id="hljs-theme">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
+    <!-- Marked.js để render Markdown -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/9.1.2/marked.min.js"></script>
+
+    <style>
+        :root {
+            --bg-body: #eef1f5;
+            --bg-card: #ffffff;
+            --border-color: #dcdfe6;
+            --text-main: #222222;
+            --text-muted: #999999;
+            --icon-color: #a0a5aa;
+            --icon-hover: #555555;
+            --gutter-bg: #f8f9fa;
+            --gutter-text: #adb5bd;
+            --btn-bg: #ffffff;
+            --btn-border: #d9d9d9;
+        }
+
+        body.dark-mode {
+            --bg-body: #18191a;
+            --bg-card: #242526;
+            --border-color: #3a3b3c;
+            --text-main: #e4e6eb;
+            --text-muted: #b0b3b8;
+            --icon-color: #8a8d91;
+            --icon-hover: #e4e6eb;
+            --gutter-bg: #1e1f20;
+            --gutter-text: #6c757d;
+            --btn-bg: #3a3b3c;
+            --btn-border: #4e4f50;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-body);
+            color: var(--text-main);
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            padding: 20px 30px;
+            transition: background-color 0.2s, color 0.2s;
+        }
+
+        /* Main Container */
+        .notepad-wrapper {
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 3px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            width: 100%;
+            max-width: 1400px;
+            margin: 0 auto;
+            position: relative;
+        }
+
+        .notepad-wrapper.fullscreen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            max-width: 100%;
+            z-index: 9999;
+            border-radius: 0;
+        }
+
+        /* Top Header Toolbar */
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 18px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-family: Georgia, serif;
+            font-size: 18px;
+            color: #c5c8ce;
+            user-select: none;
+            text-decoration: none;
+        }
+
+        .brand i {
+            color: #d69ce1;
+            font-size: 16px;
+        }
+
+        .top-actions {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+
+        .lang-select {
+            padding: 4px 8px;
+            font-size: 12px;
+            border: 1px solid var(--border-color);
+            border-radius: 3px;
+            background-color: var(--bg-card);
+            color: var(--text-main);
+            outline: none;
+            cursor: pointer;
+        }
+
+        .tool-btn {
+            background: none;
+            border: none;
+            color: var(--icon-color);
+            font-size: 14px;
+            cursor: pointer;
+            transition: color 0.15s;
+            font-weight: 600;
+        }
+
+        .tool-btn:hover {
+            color: var(--icon-hover);
+        }
+
+        .tool-btn.active {
+            color: #d69ce1;
+        }
+
+        .badge-btn {
+            background-color: #d68ce0;
+            color: #fff;
+            border: none;
+            border-radius: 3px;
+            padding: 4px 10px;
+            font-size: 11px;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        .badge-btn:hover {
+            background-color: #c576d0;
+        }
+
+        /* Editor Area */
+        .editor-container {
+            position: relative;
+            flex: 1;
+            display: flex;
+            min-height: 560px;
+            overflow: hidden;
+        }
+
+        .line-numbers {
+            width: 48px;
+            padding: 16px 8px 45px 0;
+            text-align: right;
+            background-color: var(--gutter-bg);
+            border-right: 1px solid var(--border-color);
+            color: var(--gutter-text);
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            font-size: 14px;
+            line-height: 1.55;
+            user-select: none;
+            overflow: hidden;
+        }
+
+        .line-numbers.hidden {
+            display: none;
+        }
+
+        .code-wrapper {
+            position: relative;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        #editor, #highlight-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            padding: 16px 20px 50px 16px;
+            margin: 0;
+            border: none;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            font-size: 14px;
+            line-height: 1.55;
+            tab-size: 4;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            overflow-y: auto;
+        }
+
+        /* Khi bật chế độ Code thì dùng font Monospace để khớp vị trí con trỏ */
+        .code-mode #editor, .code-mode #highlight-layer {
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+        }
+
+        #editor {
+            background: transparent;
+            color: var(--text-main);
+            resize: none;
+            outline: none;
+            z-index: 2;
+        }
+
+        /* Khi có highlight syntax, làm chữ textarea trong suốt nhưng giữ con trỏ */
+        .code-mode #editor {
+            color: transparent;
+            caret-color: var(--text-main);
+        }
+
+        #highlight-layer {
+            z-index: 1;
+            pointer-events: none;
+            color: var(--text-main);
+        }
+
+        #highlight-layer code {
+            font-family: inherit;
+            font-size: inherit;
+            line-height: inherit;
+            background: transparent !important;
+            padding: 0 !important;
+        }
+
+        /* Markdown Preview Layer */
+        #markdown-preview {
+            display: none;
+            width: 100%;
+            height: 100%;
+            padding: 20px 25px 50px 25px;
+            overflow-y: auto;
+            line-height: 1.6;
+        }
+
+        #markdown-preview h1, #markdown-preview h2, #markdown-preview h3 {
+            margin-bottom: 10px;
+            margin-top: 16px;
+        }
+
+        #markdown-preview ul, #markdown-preview ol {
+            padding-left: 24px;
+            margin-bottom: 12px;
+        }
+
+        #markdown-preview pre {
+            background: var(--gutter-bg);
+            padding: 12px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+
+        /* Floating Bottom-Right Controls */
+        .floating-controls {
+            position: absolute;
+            bottom: 12px;
+            right: 16px;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .mini-btn {
+            background-color: var(--btn-bg);
+            border: 1px solid var(--btn-border);
+            color: var(--text-muted);
+            border-radius: 3px;
+            padding: 3px 8px;
+            font-size: 11px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .mini-btn:hover {
+            border-color: #999;
+            color: var(--text-main);
+        }
+
+        .mini-btn.active {
+            background-color: #eef1f5;
+            color: #333;
+            border-color: #bbb;
+            font-weight: 600;
+        }
+
+        /* Bottom Link Bar inside Card */
+        .card-footer {
+            border-top: 1px solid var(--border-color);
+            padding: 14px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            background-color: var(--bg-card);
+        }
+
+        .link-buttons {
+            display: flex;
+            gap: 8px;
+        }
+
+        .action-link-btn {
+            background-color: var(--btn-bg);
+            border: 1px solid var(--btn-border);
+            color: #777;
+            padding: 5px 12px;
+            border-radius: 3px;
+            font-size: 12px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .action-link-btn:hover {
+            border-color: #aaa;
+            color: var(--text-main);
+        }
+
+        .stats-bar {
+            font-size: 11px;
+            color: var(--text-muted);
+            text-align: center;
+            line-height: 1.6;
+        }
+
+        .stats-bar strong {
+            color: #777;
+        }
+
+        /* Page Footer */
+        .page-footer {
+            text-align: center;
+            margin-top: 14px;
+            font-size: 12px;
+            color: #888;
+        }
+
+        .page-footer a {
+            color: #888;
+            text-decoration: none;
+            margin: 0 6px;
+        }
+
+        .page-footer a:hover {
+            text-decoration: underline;
+        }
+
+        /* Toast Notification */
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #333;
+            color: #fff;
+            padding: 8px 16px;
+            border-radius: 4px;
+            font-size: 12px;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.25s;
+            z-index: 10000;
+        }
+        .toast.show {
+            opacity: 1;
+        }
+    </style>
+
+
+
+<link rel="icon" type="image/png" href="favicon/favicon-96x96.png" sizes="96x96" />
+<link rel="icon" type="image/svg+xml" href="favicon/favicon.svg" />
+<link rel="shortcut icon" href="favicon/favicon.ico" />
+<link rel="apple-touch-icon" sizes="180x180" href="favicon/apple-touch-icon.png" />
+<meta name="apple-mobile-web-app-title" content="MyWebSite" />
+<link rel="manifest" href="favicon/site.webmanifest" />
+</head>
+<body>
+
+    <div class="notepad-wrapper" id="notepadWrapper">
+        <!-- Top Toolbar -->
+        <div class="top-bar">
+            <a href="#" class="brand" onclick="createNewNote(); return false;">
+                <i class="fas fa-moon"></i>
+                <span>notepad</span>
+            </a>
+
+            <div class="top-actions">
+                <!-- Dropdown chọn ngôn ngữ code -->
+                <select id="languageSelect" class="lang-select" title="Chọn ngôn ngữ">
+                    <option value="plaintext" selected>Text Normal</option>
+                    <option value="javascript">JavaScript</option>
+                    <option value="typescript">TypeScript</option>
+                    <option value="python">Python</option>
+                    <option value="html">HTML / XML</option>
+                    <option value="css">CSS</option>
+                    <option value="sql">SQL</option>
+                    <option value="json">JSON</option>
+                    <option value="java">Java</option>
+                    <option value="cpp">C / C++</option>
+                    <option value="csharp">C#</option>
+                    <option value="php">PHP</option>
+                    <option value="bash">Bash / Shell</option>
+                </select>
+
+                <button class="tool-btn" onclick="createNewNote()" title="Tạo ghi chú mới"><i class="fas fa-plus"></i></button>
+                <button class="tool-btn" id="lockBtn" onclick="toggleLock()" title="Khóa / Mở khóa chỉnh sửa"><i class="fas fa-lock"></i></button>
+                <button class="tool-btn" onclick="renameNote()" title="Đặt tên ghi chú"><i class="fas fa-pen"></i></button>
+                <button class="tool-btn" onclick="toggleLineNumbers()" title="Ẩn/Hiện số dòng (Line numbers)"><i class="fas fa-list-ol"></i></button>
+                <button class="tool-btn" onclick="toggleSpellcheck()" title="Bật/Tắt kiểm tra chính tả">SP</button>
+                <button class="tool-btn" onclick="toggleMonospace()" title="Chuyển đổi font Monospace">MO</button>
+                <button class="tool-btn" onclick="toggleDarkMode()" title="Chế độ Sáng / Tối"><i class="fas fa-lightbulb"></i></button>
+                <button class="tool-btn" onclick="downloadNote()" title="Tải file xuống (.txt)"><i class="fas fa-download"></i></button>
+                <button class="badge-btn" onclick="clearFormatting()">Clear All</button>
+            </div>
+        </div>
+
+        <!-- Main Editor -->
+        <div class="editor-container" id="editorContainer">
+            <div class="line-numbers" id="lineNumbers">1</div>
+            
+            <div class="code-wrapper" id="codeWrapper">
+                <pre id="highlight-layer" aria-hidden="true"><code id="highlight-code"></code></pre>
+                <textarea id="editor" spellcheck="false" placeholder="Nhập nội dung ghi chú hoặc dán code tại đây..."></textarea>
+            </div>
+
+            <div id="markdown-preview"></div>
+
+            <!-- Bottom-right floating controls -->
+            <div class="floating-controls">
+                <button class="mini-btn" onclick="toggleFullscreen()" title="Toàn màn hình"><i class="fas fa-expand-alt"></i></button>
+                <button class="mini-btn" onclick="changeFontSize(1)" title="Tăng cỡ chữ">+</button>
+                <button class="mini-btn" onclick="changeFontSize(-1)" title="Giảm cỡ chữ">−</button>
+                <button class="mini-btn" onclick="openRawView()" title="Xem dạng văn bản thuần (Raw)">Raw</button>
+                <button class="mini-btn" id="btnMarkdown" onclick="setViewMode('markdown')" title="Xem trước Markdown">MarkDown</button>
+                <button class="mini-btn active" id="btnCode" onclick="setViewMode('editor')" title="Chế độ soạn thảo / Code">Code</button>
+            </div>
+        </div>
+
+        <!-- Footer inside Notepad Card -->
+        <div class="card-footer">
+            <div class="link-buttons">
+                <button class="action-link-btn" onclick="copyShareLink('edit')">
+                    <i class="fas fa-link"></i> Editable Link
+                </button>
+                <button class="action-link-btn" onclick="copyShareLink('view')">
+                    <i class="fas fa-share"></i> Share Link
+                </button>
+            </div>
+
+            <div class="stats-bar">
+                <div>
+                    <strong>Lines:</strong> <span id="lineCount">1</span> &nbsp;|&nbsp;
+                    <strong>Words:</strong> <span id="wordCount">0</span> &nbsp;|&nbsp;
+                    <strong>Chars:</strong> <span id="charCount">0</span>
+                </div>
+                <div>
+                    <strong>Last Updated:</strong> <span id="lastUpdated">Just now</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Page Links -->
+    <div class="page-footer">
+        <a href="#" onclick="return false;">Privacy</a> &ndash;
+        <a href="#" onclick="return false;">Terms</a> &ndash;
+        <a href="#" onclick="return false;">Contact Us</a> &ndash;
+        <a href="#" onclick="return false;">About Us</a>
+    </div>
+
+    <div class="toast" id="toast">Đã sao chép liên kết!</div>
+
+    <script>
+        const editor = document.getElementById('editor');
+        const lineNumbers = document.getElementById('lineNumbers');
+        const highlightLayer = document.getElementById('highlight-layer');
+        const highlightCode = document.getElementById('highlight-code');
+        const codeWrapper = document.getElementById('codeWrapper');
+        const markdownPreview = document.getElementById('markdown-preview');
+        const languageSelect = document.getElementById('languageSelect');
+
+        const lineCountEl = document.getElementById('lineCount');
+        const wordCountEl = document.getElementById('wordCount');
+        const charCountEl = document.getElementById('charCount');
+        const lastUpdatedEl = document.getElementById('lastUpdated');
+
+        let currentFontSize = 14;
+        let isLocked = false;
+        let currentMode = 'editor'; // 'editor' or 'markdown'
+
+        // Nội dung mẫu mặc định giống trong ảnh
+        const defaultSampleText = ``;
+
+        // Khởi tạo dữ liệu
+        function init() {
+            const hashData = window.location.hash.substring(1);
+            const savedContent = localStorage.getItem('notepad_content');
+            const savedLang = localStorage.getItem('notepad_lang') || 'plaintext';
+
+            if (hashData) {
+                try {
+                    editor.value = decodeURIComponent(escape(atob(hashData)));
+                } catch (e) {
+                    editor.value = savedContent !== null ? savedContent : defaultSampleText;
+                }
+            } else {
+                editor.value = savedContent !== null ? savedContent : defaultSampleText;
+            }
+
+            languageSelect.value = savedLang;
+            applyLanguageMode();
+            updateEditorState();
+        }
+
+        // Cập nhật số dòng, thống kê và highlight code
+        function updateEditorState() {
+            const text = editor.value;
+
+            // 1. Tính số dòng (Lines)
+            const lines = text.split('\n');
+            const totalLines = lines.length;
+            lineCountEl.textContent = totalLines;
+
+            // Render cột số dòng bên trái
+            let lineNumbersHTML = '';
+            for (let i = 1; i <= totalLines; i++) {
+                lineNumbersHTML += i + '<br>';
+            }
+            lineNumbers.innerHTML = lineNumbersHTML;
+
+            // 2. Tính số từ (Words) & số ký tự (Chars)
+            const trimmed = text.trim();
+            const words = trimmed ? trimmed.split(/\s+/).length : 0;
+            wordCountEl.textContent = words;
+            charCountEl.textContent = text.length;
+
+            // 3. Tô màu cú pháp nếu chọn ngôn ngữ code
+            const lang = languageSelect.value;
+            if (lang !== 'plaintext') {
+                // Thêm ký tự khoảng trắng cuối nếu dòng cuối trống để giữ chiều cao đồng bộ
+                const displayCode = text.endsWith('\n') ? text + ' ' : text;
+                highlightCode.textContent = displayCode;
+                highlightCode.className = `language-${lang}`;
+                delete highlightCode.dataset.highlighted;
+                hljs.highlightElement(highlightCode);
+            } else {
+                highlightCode.textContent = '';
+            }
+
+            // 4. Lưu tự động
+            localStorage.setItem('notepad_content', text);
+            const now = new Date();
+            lastUpdatedEl.textContent = now.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' ' + now.toLocaleDateString('vi-VN');
+        }
+
+        // Đồng bộ thanh cuộn giữa textarea, highlight layer và số dòng
+        editor.addEventListener('scroll', () => {
+            lineNumbers.scrollTop = editor.scrollTop;
+            highlightLayer.scrollTop = editor.scrollTop;
+            highlightLayer.scrollLeft = editor.scrollLeft;
+        });
+
+        editor.addEventListener('input', updateEditorState);
+
+        // Hỗ trợ phím Tab khi gõ code
+        editor.addEventListener('keydown', function(e) {
+            if (e.key === 'Tab') {
+                e.preventDefault();
+                const start = this.selectionStart;
+                const end = this.selectionEnd;
+                this.value = this.value.substring(0, start) + "    " + this.value.substring(end);
+                this.selectionStart = this.selectionEnd = start + 4;
+                updateEditorState();
+            }
+        });
+
+        // Thay đổi ngôn ngữ từ dropdown
+        languageSelect.addEventListener('change', () => {
+            localStorage.setItem('notepad_lang', languageSelect.value);
+            applyLanguageMode();
+            updateEditorState();
+            if (currentMode === 'markdown') {
+                setViewMode('editor');
+            }
+        });
+
+        function applyLanguageMode() {
+            const lang = languageSelect.value;
+            if (lang === 'plaintext') {
+                codeWrapper.classList.remove('code-mode');
+                highlightLayer.style.display = 'none';
+            } else {
+                codeWrapper.classList.add('code-mode');
+                highlightLayer.style.display = 'block';
+            }
+        }
+
+        // Các chức năng thanh công cụ
+        function createNewNote() {
+            if (editor.value.trim() !== '' && !confirm('Tạo ghi chú mới sẽ xóa nội dung hiện tại. Bạn có chắc không?')) {
+                return;
+            }
+            editor.value = '';
+            languageSelect.value = 'plaintext';
+            window.location.hash = '';
+            applyLanguageMode();
+            updateEditorState();
+            showToast('Đã tạo ghi chú mới');
+        }
+
+        function clearFormatting() {
+            editor.value = '';
+            updateEditorState();
+        }
+
+        function toggleLock() {
+            isLocked = !isLocked;
+            editor.readOnly = isLocked;
+            const lockBtn = document.getElementById('lockBtn');
+            lockBtn.innerHTML = isLocked ? '<i class="fas fa-lock text-danger"></i>' : '<i class="fas fa-unlock"></i>';
+            lockBtn.classList.toggle('active', isLocked);
+            showToast(isLocked ? 'Đã khóa chỉnh sửa' : 'Đã mở khóa chỉnh sửa');
+        }
+
+        function renameNote() {
+            const newTitle = prompt('Nhập tiêu đề cho trang Notepad:', document.title);
+            if (newTitle) {
+                document.title = newTitle;
+                showToast('Đã đổi tên tiêu đề');
+            }
+        }
+
+        function toggleLineNumbers() {
+            lineNumbers.classList.toggle('hidden');
+        }
+
+        function toggleSpellcheck() {
+            editor.spellcheck = !editor.spellcheck;
+            showToast('Kiểm tra chính tả: ' + (editor.spellcheck ? 'BẬT' : 'TẮT'));
+        }
+
+        function toggleMonospace() {
+            codeWrapper.classList.toggle('code-mode');
+            showToast('Đã chuyển đổi font chữ');
+        }
+
+        function toggleDarkMode() {
+            document.body.classList.toggle('dark-mode');
+            const isDark = document.body.classList.contains('dark-mode');
+            const themeLink = document.getElementById('hljs-theme');
+            themeLink.href = isDark 
+                ? 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github-dark.min.css'
+                : 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css';
+        }
+
+        function downloadNote() {
+            const extMap = {
+                plaintext: 'txt', javascript: 'js', typescript: 'ts', python: 'py',
+                html: 'html', css: 'css', sql: 'sql', json: 'json', java: 'java',
+                cpp: 'cpp', csharp: 'cs', php: 'php', bash: 'sh'
+            };
+            const ext = extMap[languageSelect.value] || 'txt';
+            const blob = new Blob([editor.value], { type: 'text/plain;charset=utf-8' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `notepad_${new Date().getTime()}.${ext}`;
+            a.click();
+        }
+
+        function toggleFullscreen() {
+            document.getElementById('notepadWrapper').classList.toggle('fullscreen');
+        }
+
+        function changeFontSize(delta) {
+            currentFontSize = Math.min(28, Math.max(11, currentFontSize + delta));
+            editor.style.fontSize = currentFontSize + 'px';
+            highlightLayer.style.fontSize = currentFontSize + 'px';
+            lineNumbers.style.fontSize = currentFontSize + 'px';
+        }
+
+        function openRawView() {
+            const rawWin = window.open('', '_blank');
+            rawWin.document.write('<pre style="word-wrap: break-word; white-space: pre-wrap;">' + 
+                editor.value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') + 
+                '</pre>');
+            rawWin.document.close();
+        }
+
+        function setViewMode(mode) {
+            currentMode = mode;
+            const btnMarkdown = document.getElementById('btnMarkdown');
+            const btnCode = document.getElementById('btnCode');
+
+            if (mode === 'markdown') {
+                codeWrapper.style.display = 'none';
+                lineNumbers.style.display = 'none';
+                markdownPreview.style.display = 'block';
+                markdownPreview.innerHTML = marked.parse(editor.value);
+                btnMarkdown.classList.add('active');
+                btnCode.classList.remove('active');
+            } else {
+                codeWrapper.style.display = 'block';
+                lineNumbers.style.display = '';
+                markdownPreview.style.display = 'none';
+                btnCode.classList.add('active');
+                btnMarkdown.classList.remove('active');
+            }
+        }
+
+        function copyShareLink(type) {
+            const encoded = btoa(unescape(encodeURIComponent(editor.value)));
+            const url = `${window.location.origin}${window.location.pathname}#${encoded}`;
+            navigator.clipboard.writeText(url).then(() => {
+                showToast(type === 'edit' ? 'Đã sao chép Editable Link!' : 'Đã sao chép Share Link!');
+            });
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            toast.textContent = msg;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 2200);
+        }
+
+        // Chạy khởi tạo
+        init();
+    </script>
+</body>
+</html>

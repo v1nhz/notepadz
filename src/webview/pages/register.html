@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Đăng ký - Notepad</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/app.css">
+</head>
+<body class="form-page">
+    <div class="notepad-wrapper form-card">
+        <div class="top-bar">
+            <a href="/" class="brand">
+                <i class="fas fa-moon"></i>
+                <span>notepad</span>
+            </a>
+        </div>
+        <form class="page-form" id="authForm" data-mode="register" novalidate>
+            <h1 class="page-title">Đăng ký</h1>
+            <label class="field">Username
+                <input type="text" name="username" autocomplete="username" minlength="3" maxlength="32" required autofocus>
+                <span class="form-hint">3–32 ký tự: chữ, số, _ . -</span>
+            </label>
+            <label class="field">Password
+                <input type="password" name="password" autocomplete="new-password" minlength="8" required>
+                <span class="form-hint">Tối thiểu 8 ký tự</span>
+            </label>
+            <label class="field">Confirm Password
+                <input type="password" name="confirmPassword" autocomplete="new-password" required>
+            </label>
+            <label class="check-row">
+                <input type="checkbox" name="syncCurrentData">
+                Đồng bộ dữ liệu hiện tại
+            </label>
+            <span class="form-hint">Chuyển các ghi chú và cài đặt đang có trên trình duyệt này vào tài khoản mới.</span>
+            <div class="form-error" id="formError" role="alert"></div>
+            <button type="submit" class="badge-btn btn-block">Đăng ký</button>
+            <div class="form-links">
+                <span>Đã có tài khoản? <a href="/login">Đăng nhập</a></span>
+                <a href="/">← Tiếp tục không đăng nhập</a>
+            </div>
+        </form>
+    </div>
+
+    <script src="/static/js/api.js"></script>
+    <script src="/static/js/auth.js"></script>
+</body>
+</html>

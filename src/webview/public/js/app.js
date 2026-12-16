@@ -1,0 +1,878 @@
+const editor = document.getElementById('editor');
+const lineNumbers = document.getElementById('lineNumbers');
+const highlightLayer = document.getElementById('highlight-layer');
+const highlightCode = document.getElementById('highlight-code');
+const codeWrapper = document.getElementById('codeWrapper');
+const markdownPreview = document.getElementById('markdown-preview');
+const languageSelect = document.getElementById('languageSelect');
+
+const lineCountEl = document.getElementById('lineCount');
+const wordCountEl = document.getElementById('wordCount');
+const charCountEl = document.getElementById('charCount');
+const lastUpdatedEl = document.getElementById('lastUpdated');
+
+const mainArea = document.getElementById('mainArea');
+const noteListEl = document.getElementById('noteList');
+const noteEmptyEl = document.getElementById('noteEmpty');
+const searchInput = document.getElementById('searchInput');
+
+const HLJS_LIGHT = 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css';
+const HLJS_DARK = 'https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github-dark.min.css';
+
+let currentFontSize = 16;
+let currentMode = 'editor'; // 'editor' or 'markdown'
+
+let currentUser = null;
+let listState = 'loading'; // loading | ready | error
+let config = { theme: 'light', fontSize: 16, autoSave: true };
+let configTimer = null;
+
+// Note chưa lưu lên server có id = null (tạo khi người dùng bắt đầu gõ)
+let notes = [];
+let current = null;
+let pendingNote = null;
+let saveTimer = null;
+let saving = null;
+
+// URL ngẫu nhiên 7 ký tự cho note nháp (server báo trùng → lưu với URL khác)
+function randomSlug() {
+    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+    return Array.from(crypto.getRandomValues(new Uint32Array(7)), (n) => chars[n % chars.length]).join('');
+}
+
+function makeNote(content = '', language = 'plaintext') {
+    const now = new Date().toISOString();
+    return { id: null, slug: randomSlug(), owned: true, locked: false, title: null, content, language, createdAt: now, updatedAt: now };
+}
+
+// Note có mật khẩu nhưng chưa mở khóa trên thiết bị này (server không trả content)
+const sealed = (note) => !!note && note.locked && note.content === null;
+
+function noteTitle(note) {
+    if (note.title) return note.title;
+    if (note.content === null) return 'Ghi chú đã khóa';
+    const firstLine = note.content.split('\n').find((l) => l.trim());
+    return firstLine ? firstLine.trim().slice(0, 60) : 'Untitled';
+}
+
+function formatTime(iso) {
+    const d = new Date(iso);
+    return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' ' + d.toLocaleDateString('vi-VN');
+}
+
+function setStatus(text) {
+    lastUpdatedEl.textContent = text;
+}
+
+// Khởi tạo dữ liệu
+async function init() {
+    if (window.innerWidth <= 768) mainArea.classList.add('sidebar-hidden');
+    applyConfig();
+    setStatus('Đang tải...');
+
+    try {
+        // Token sai/hết hạn → api() xóa token → tiếp tục ở chế độ Guest
+        if (getToken()) currentUser = await api('/auth/me').catch(() => null);
+        renderUserArea();
+        renderNoteList();
+        const [cfg, list] = await Promise.all([api('/config'), api('/items')]);
+        config = cfg;
+        applyConfig();
+        notes = list;
+        listState = 'ready';
+    } catch (e) {
+        listState = 'error';
+        renderNoteList();
+        setStatus('Không tải được dữ liệu');
+        showToast('Không tải được dữ liệu: ' + e.message);
+        return;
+    }
+
+    const hashData = window.location.hash.substring(1);
+    if (hashData) {
+        history.replaceState(null, '', window.location.pathname);
+        try {
+            const shared = makeNote(decodeURIComponent(escape(atob(hashData))));
+            notes.push(shared);
+            await selectNote(shared);
+            markDirty(shared);
+            saveNow();
+            return;
+        } catch (e) {}
+    }
+
+    // "/" → luôn mở note mới với URL riêng
+    const slug = decodeURIComponent(window.location.pathname.slice(1));
+    if (!slug) return openDraft();
+
+    const own = notes.find((n) => n.slug === slug);
+    if (own) return selectNote(own);
+
+    // Note của người khác (Guest) mở qua URL; note thuộc tài khoản cần đăng nhập
+    try {
+        const item = await api(`/items/s/${encodeURIComponent(slug)}`, { headers: unlockHeaders(slug) });
+        const note = { ...item };
+        notes.push(note);
+        return selectNote(note);
+    } catch (e) {
+        if (e.status === 404) return openDraft(slug);
+        await openDraft();
+        if (e.code === 'LOGIN_REQUIRED') return promptLogin(slug);
+        showToast(e.message);
+    }
+}
+
+// URL chưa có note → note nháp giữ URL đó (chỉ tạo trên server khi bắt đầu gõ)
+function openDraft(slug) {
+    const note = makeNote();
+    if (slug) note.slug = slug;
+    notes.push(note);
+    return selectNote(note);
+}
+
+function promptLogin(slug) {
+    openModal({
+        title: 'Yêu cầu đăng nhập',
+        message: `Ghi chú /${slug} thuộc về một tài khoản. Đăng nhập để xem và chỉnh sửa.`,
+        submitLabel: 'Đăng nhập',
+        onSubmit: () => {
+            location.href = '/login?next=' + encodeURIComponent('/' + slug);
+        },
+    });
+}
+
+// Đồng bộ thanh địa chỉ với URL rút gọn của note đang mở
+function syncUrl() {
+    const path = current && current.slug ? '/' + current.slug : '/';
+    if (window.location.pathname !== path) history.replaceState(null, '', path);
+}
+
+function noteUrl(note) {
+    return `${window.location.origin}/${note.slug}`;
+}
+
+function sortedNotes() {
+    return [...notes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+function renderNoteList() {
+    const q = searchInput.value.trim().toLowerCase();
+    const visible = sortedNotes().filter(
+        (n) => !q || noteTitle(n).toLowerCase().includes(q) || (n.content || '').toLowerCase().includes(q),
+    );
+
+    noteListEl.replaceChildren(
+        ...visible.map((n) => {
+            const li = document.createElement('li');
+            li.className = 'note-item' + (n === current ? ' active' : '');
+            li.onclick = () => selectNote(n);
+
+            const title = document.createElement('div');
+            title.className = 'note-title';
+            title.textContent = noteTitle(n);
+
+            const meta = document.createElement('div');
+            meta.className = 'note-meta';
+            meta.textContent = n.id === null ? 'Chưa lưu' : formatTime(n.updatedAt);
+            if (n.locked) meta.insertAdjacentHTML('afterbegin', '<i class="fas fa-lock"></i>');
+            if (!n.owned) meta.insertAdjacentHTML('afterbegin', '<i class="fas fa-share-alt" title="Ghi chú mở qua URL"></i>');
+
+            const del = document.createElement('button');
+            del.className = 'tool-btn note-delete';
+            del.title = 'Xóa ghi chú';
+            del.innerHTML = '<i class="fas fa-trash"></i>';
+            del.onclick = (e) => {
+                e.stopPropagation();
+                deleteNote(n);
+            };
+
+            li.append(title, meta);
+            if (n.owned) li.append(del);
+            return li;
+        }),
+    );
+    noteEmptyEl.textContent =
+        listState === 'loading' ? 'Đang tải...'
+        : listState === 'error' ? 'Không tải được dữ liệu. Hãy tải lại trang.'
+        : q ? 'Không tìm thấy ghi chú'
+        : 'Không có ghi chú';
+    noteEmptyEl.style.display = visible.length ? 'none' : 'block';
+}
+
+function renderUserArea() {
+    const area = document.getElementById('userArea');
+    if (currentUser) {
+        const name = document.createElement('span');
+        name.className = 'user-name';
+        name.title = currentUser.username;
+        name.innerHTML = '<i class="fas fa-user"></i>';
+        name.append(currentUser.username);
+
+        const out = document.createElement('button');
+        out.className = 'tool-btn';
+        out.title = 'Đăng xuất';
+        out.innerHTML = '<i class="fas fa-sign-out-alt"></i>';
+        out.onclick = logout;
+        area.replaceChildren(name, out);
+    } else {
+        const login = document.createElement('a');
+        login.className = 'outline-btn';
+        login.href = '/login';
+        login.onclick = () => {
+            login.href = '/login?next=' + encodeURIComponent(window.location.pathname);
+        };
+        login.textContent = 'Đăng nhập';
+        area.replaceChildren(login);
+    }
+}
+
+// Logout: xóa token, giữ deviceId → quay về Guest
+async function logout() {
+    await saveNow();
+    try {
+        await api('/auth/logout', { method: 'POST' });
+    } catch (e) {}
+    clearToken();
+    // Về "/" → note mới (không mở lại note của tài khoản vừa đăng xuất)
+    location.replace('/');
+}
+
+async function selectNote(note) {
+    if (note !== current) await saveNow();
+    current = note;
+    renderCurrent();
+    renderNoteList();
+    if (window.innerWidth <= 768) mainArea.classList.add('sidebar-hidden');
+    if (sealed(note)) await openSealed(note);
+}
+
+const EDITOR_PLACEHOLDER = editor.placeholder;
+
+function renderCurrent() {
+    const note = current;
+    const isSealed = sealed(note);
+    editor.value = note.content ?? '';
+    editor.readOnly = isSealed;
+    editor.placeholder = isSealed ? 'Ghi chú đã khóa. Bấm biểu tượng 🔒 để nhập mật khẩu.' : EDITOR_PLACEHOLDER;
+    languageSelect.value = note.language || 'plaintext';
+    document.title = noteTitle(note) + ' - Notepad';
+    syncUrl();
+    applyLanguageMode();
+    updateEditorState();
+    updateLockBtn();
+    setStatus(note.id === null ? 'Chưa lưu' : formatTime(note.updatedAt));
+    if (currentMode === 'markdown') setViewMode('markdown');
+}
+
+// ---- Khóa bằng mật khẩu: unlock token lưu localStorage, hiệu lực 1 ngày (server kiểm tra) ----
+function noteApi(note, path = '', options = {}) {
+    const base = note.owned ? `/items/${note.id}` : `/items/s/${encodeURIComponent(note.slug)}`;
+    return api(base + path, { ...options, headers: note.locked ? unlockHeaders(note.slug) : undefined });
+}
+
+function applyItem(note, item) {
+    note.locked = item.locked;
+    note.updatedAt = item.updatedAt;
+    // Giữ nội dung đang sửa dở nếu chưa lưu
+    if (pendingNote !== note) note.content = item.content;
+    if (note === current) renderCurrent();
+    renderNoteList();
+}
+
+function updateLockBtn() {
+    const btn = document.getElementById('lockBtn');
+    const locked = !!(current && current.locked);
+    btn.innerHTML = locked ? '<i class="fas fa-lock"></i>' : '<i class="fas fa-unlock"></i>';
+    btn.classList.toggle('active', locked);
+    btn.title = locked ? 'Ghi chú đang khóa bằng mật khẩu' : 'Đặt mật khẩu cho ghi chú';
+}
+
+async function openSealed(note) {
+    if (unlockTokenFor(note)) {
+        try {
+            const item = await noteApi(note);
+            if (item.content !== null) return applyItem(note, item);
+        } catch (e) {
+            return showToast('Không tải được ghi chú: ' + e.message);
+        }
+        storeUnlock(note, null);
+    }
+    if (note === current) promptUnlock(note);
+}
+
+function promptUnlock(note) {
+    openModal({
+        title: 'Ghi chú đã khóa',
+        label: 'Nhập mật khẩu để mở',
+        type: 'password',
+        submitLabel: 'Mở khóa',
+        hint: 'Thiết bị này sẽ được mở trong 1 ngày.',
+        maxLength: 72,
+        onSubmit: async (password) => {
+            if (!password) return 'Vui lòng nhập mật khẩu';
+            try {
+                const r = await noteApi(note, '/unlock', { method: 'POST', body: { password } });
+                storeUnlock(note, r.unlockToken, r.expiresAt);
+                applyItem(note, r.item);
+                showToast('Đã mở khóa');
+            } catch (e) {
+                return e.message;
+            }
+        },
+    });
+}
+
+function checkNewPassword(password, confirm) {
+    if (password.length < 4) return 'Mật khẩu tối thiểu 4 ký tự';
+    if (new TextEncoder().encode(password).length > 72) return 'Mật khẩu tối đa 72 byte';
+    if (password !== confirm) return 'Mật khẩu nhập lại không khớp';
+}
+
+async function lockNote() {
+    if (!current) return;
+    const note = current;
+    if (sealed(note)) return promptUnlock(note);
+    if (!note.owned) return showToast('Chỉ chủ sở hữu được đặt mật khẩu');
+    if (note.id === null) markDirty(note);
+    await saveNow();
+    if (note.id === null) return;
+
+    const wasLocked = note.locked;
+    const setPassword = async (password, confirm) => {
+        const error = checkNewPassword(password, confirm);
+        if (error) return error;
+        try {
+            await saveNow();
+            const r = await noteApi(note, '/lock', { method: 'PUT', body: { password } });
+            storeUnlock(note, r.unlockToken, r.expiresAt);
+            applyItem(note, r.item);
+            showToast(wasLocked ? 'Đã đổi mật khẩu' : 'Đã khóa ghi chú');
+        } catch (e) {
+            return e.message;
+        }
+    };
+
+    if (!note.locked) {
+        return openModal({
+            title: 'Khóa ghi chú',
+            label: 'Mật khẩu',
+            label2: 'Nhập lại mật khẩu',
+            type: 'password',
+            submitLabel: 'Khóa',
+            hint: 'Cần nhập mật khẩu mỗi khi mở ghi chú; sau khi nhập, thiết bị được mở trong 1 ngày.',
+            maxLength: 72,
+            onSubmit: setPassword,
+        });
+    }
+
+    openModal({
+        title: 'Ghi chú đang khóa',
+        label: 'Mật khẩu mới',
+        label2: 'Nhập lại mật khẩu mới',
+        type: 'password',
+        submitLabel: 'Đổi mật khẩu',
+        maxLength: 72,
+        onSubmit: setPassword,
+        extras: [
+            {
+                label: 'Gỡ khóa',
+                onClick: async () => {
+                    try {
+                        await saveNow();
+                        const item = await noteApi(note, '/lock', { method: 'DELETE' });
+                        storeUnlock(note, null);
+                        applyItem(note, item);
+                        showToast('Đã gỡ khóa');
+                    } catch (e) {
+                        return e.message;
+                    }
+                },
+            },
+            {
+                label: 'Khóa lại ngay',
+                onClick: async () => {
+                    await saveNow();
+                    if (pendingNote === note) return 'Chưa lưu được nội dung, thử lại sau';
+                    storeUnlock(note, null);
+                    note.content = null;
+                    if (note === current) renderCurrent();
+                    renderNoteList();
+                    showToast('Đã khóa lại');
+                },
+            },
+        ],
+    });
+}
+
+// ---- Lưu note: debounce, chỉ 1 request tại một thời điểm ----
+function markDirty(note) {
+    note.updatedAt = new Date().toISOString();
+    pendingNote = note;
+    setStatus('Chưa lưu');
+    renderNoteList();
+    clearTimeout(saveTimer);
+    if (config.autoSave) saveTimer = setTimeout(saveNow, 800);
+}
+
+async function saveNow() {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    while (saving) await saving;
+
+    const note = pendingNote;
+    if (!note) return;
+    pendingNote = null;
+    if (note === current) setStatus('Đang lưu...');
+
+    const body = { title: note.title, content: note.content, language: note.language };
+    if (note.id === null && note.slug) body.slug = note.slug;
+    if (sealed(note)) return;
+    saving = (async () => {
+        try {
+            const saved = note.id === null
+                ? await api('/items', { method: 'POST', body })
+                : await noteApi(note, '', { method: 'PUT', body });
+            note.id = saved.id;
+            note.slug = saved.slug;
+            if (note === current) syncUrl();
+            note.createdAt = saved.createdAt;
+            note.updatedAt = saved.updatedAt;
+            if (note === current && pendingNote !== note) setStatus(formatTime(saved.updatedAt));
+            renderNoteList();
+        } catch (e) {
+            if (!pendingNote) pendingNote = note;
+            // URL đã thuộc người khác → bỏ URL, server tạo URL ngẫu nhiên ở lần lưu sau
+            if (body.slug && (e.status === 409 || e.status === 400)) {
+                note.slug = null;
+                showToast(`URL /${body.slug} không dùng được, đã tạo URL mới`);
+                return;
+            }
+            if (note === current) setStatus('Lưu thất bại');
+            showToast('Lưu thất bại: ' + e.message);
+            // Unlock token hết hạn → nhập lại mật khẩu (giữ nội dung đang sửa)
+            if (e.code === 'LOCKED') {
+                storeUnlock(note, null);
+                if (note === current) promptUnlock(note);
+            }
+        } finally {
+            saving = null;
+        }
+    })();
+    await saving;
+    if (pendingNote === note && note.id === null && !note.slug && !saveTimer) await saveNow();
+}
+
+window.addEventListener('beforeunload', (e) => {
+    if (pendingNote || saving) {
+        e.preventDefault();
+        e.returnValue = '';
+    }
+});
+
+// ---- Config ----
+function applyConfig() {
+    const isDark = config.theme === 'dark';
+    document.body.classList.toggle('dark-mode', isDark);
+    document.getElementById('hljs-theme').href = isDark ? HLJS_DARK : HLJS_LIGHT;
+    currentFontSize = config.fontSize;
+    editor.style.fontSize = currentFontSize + 'px';
+    highlightLayer.style.fontSize = currentFontSize + 'px';
+    lineNumbers.style.fontSize = currentFontSize + 'px';
+}
+
+function saveConfig(patch, delay = 0) {
+    Object.assign(config, patch);
+    applyConfig();
+    clearTimeout(configTimer);
+    configTimer = setTimeout(() => {
+        api('/config', { method: 'PUT', body: config }).catch((e) => showToast('Lưu cài đặt thất bại: ' + e.message));
+    }, delay);
+}
+
+// Cập nhật số dòng, thống kê và highlight code
+function updateEditorState() {
+    const text = editor.value;
+
+    // 1. Tính số dòng (Lines)
+    const lines = text.split('\n');
+    const totalLines = lines.length;
+    lineCountEl.textContent = totalLines;
+
+    // Render cột số dòng bên trái
+    let lineNumbersHTML = '';
+    for (let i = 1; i <= totalLines; i++) {
+        lineNumbersHTML += i + '<br>';
+    }
+    lineNumbers.innerHTML = lineNumbersHTML;
+
+    // 2. Tính số từ (Words) & số ký tự (Chars)
+    const trimmed = text.trim();
+    const words = trimmed ? trimmed.split(/\s+/).length : 0;
+    wordCountEl.textContent = words;
+    charCountEl.textContent = text.length;
+
+    // 3. Tô màu cú pháp nếu chọn ngôn ngữ code
+    const lang = languageSelect.value;
+    if (lang !== 'plaintext') {
+        // Thêm ký tự khoảng trắng cuối nếu dòng cuối trống để giữ chiều cao đồng bộ
+        const displayCode = text.endsWith('\n') ? text + ' ' : text;
+        highlightCode.textContent = displayCode;
+        highlightCode.className = `language-${lang}`;
+        delete highlightCode.dataset.highlighted;
+        hljs.highlightElement(highlightCode);
+    } else {
+        highlightCode.textContent = '';
+    }
+}
+
+function onEditorChange() {
+    updateEditorState();
+    if (!current) return;
+    current.content = editor.value;
+    markDirty(current);
+}
+
+// Đồng bộ thanh cuộn giữa textarea, highlight layer và số dòng
+editor.addEventListener('scroll', () => {
+    lineNumbers.scrollTop = editor.scrollTop;
+    highlightLayer.scrollTop = editor.scrollTop;
+    highlightLayer.scrollLeft = editor.scrollLeft;
+});
+
+editor.addEventListener('input', onEditorChange);
+
+// Hỗ trợ phím Tab khi gõ code
+editor.addEventListener('keydown', function(e) {
+    if (e.key === 'Tab') {
+        e.preventDefault();
+        if (this.readOnly) return;
+        const start = this.selectionStart;
+        const end = this.selectionEnd;
+        this.value = this.value.substring(0, start) + "    " + this.value.substring(end);
+        this.selectionStart = this.selectionEnd = start + 4;
+        onEditorChange();
+    }
+});
+
+// Ctrl/Cmd + S: lưu ngay (dùng khi tắt auto-save)
+document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        saveNow();
+    }
+});
+
+// Thay đổi ngôn ngữ từ dropdown
+languageSelect.addEventListener('change', () => {
+    applyLanguageMode();
+    updateEditorState();
+    if (sealed(current)) {
+        languageSelect.value = current.language;
+        return;
+    }
+    if (current) {
+        current.language = languageSelect.value;
+        markDirty(current);
+    }
+    if (currentMode === 'markdown') {
+        setViewMode('editor');
+    }
+});
+
+searchInput.addEventListener('input', renderNoteList);
+
+function applyLanguageMode() {
+    const lang = languageSelect.value;
+    if (lang === 'plaintext') {
+        codeWrapper.classList.remove('code-mode');
+        highlightLayer.style.display = 'none';
+    } else {
+        codeWrapper.classList.add('code-mode');
+        highlightLayer.style.display = 'block';
+    }
+}
+
+// Các chức năng thanh công cụ
+async function createNewNote() {
+    if (current && current.id === null && current.content === '') {
+        editor.focus();
+        return;
+    }
+    const note = makeNote();
+    notes.push(note);
+    searchInput.value = '';
+    await selectNote(note);
+    if (currentMode === 'markdown') setViewMode('editor');
+    editor.focus();
+}
+
+async function deleteNote(note) {
+    if (sealed(note)) {
+        showToast('Cần mở khóa ghi chú trước khi xóa');
+        if (note === current) promptUnlock(note);
+        return;
+    }
+    if (!confirm(`Xóa ghi chú "${noteTitle(note)}"?`)) return;
+    if (pendingNote === note) {
+        pendingNote = null;
+        clearTimeout(saveTimer);
+    }
+    while (saving) await saving;
+
+    if (note.id !== null) {
+        try {
+            await noteApi(note, '', { method: 'DELETE' });
+        } catch (e) {
+            if (e.status !== 404) {
+                showToast('Xóa thất bại: ' + e.message);
+                return;
+            }
+        }
+    }
+
+    notes = notes.filter((n) => n !== note);
+    if (notes.length === 0) notes.push(makeNote());
+    if (note === current) await selectNote(sortedNotes()[0]);
+    else renderNoteList();
+    showToast('Đã xóa ghi chú');
+}
+
+function clearFormatting() {
+    if (editor.readOnly) return;
+    editor.value = '';
+    onEditorChange();
+}
+
+function toggleSidebar() {
+    mainArea.classList.toggle('sidebar-hidden');
+}
+
+// ---- Popup sửa tiêu đề / URL ----
+const modal = document.getElementById('modal');
+const modalForm = document.getElementById('modalForm');
+const modalInput = document.getElementById('modalInput');
+const modalError = document.getElementById('modalError');
+const modalSubmit = document.getElementById('modalSubmit');
+const modalInput2 = document.getElementById('modalInput2');
+const modalField2 = document.getElementById('modalField2');
+const modalExtras = document.getElementById('modalExtras');
+let modalOptions = null;
+
+function openModal(options) {
+    modalOptions = options;
+    document.getElementById('modalTitle').textContent = options.title;
+    document.getElementById('modalLabel').textContent = options.label;
+    document.getElementById('modalPrefix').textContent = options.prefix || '';
+    document.getElementById('modalHint').textContent = options.hint || '';
+    const message = document.getElementById('modalMessage');
+    message.textContent = options.message || '';
+    message.hidden = !options.message;
+    document.getElementById('modalField').hidden = !options.label;
+    modalInput.type = options.type || 'text';
+    modalInput.autocomplete = options.type === 'password' ? (options.label2 ? 'new-password' : 'current-password') : 'off';
+    modalInput.value = options.value || '';
+    modalInput.maxLength = options.maxLength;
+    modalField2.hidden = !options.label2;
+    document.getElementById('modalLabel2').textContent = options.label2 || '';
+    modalInput2.value = '';
+    modalInput2.maxLength = options.maxLength;
+    modalSubmit.textContent = options.submitLabel || 'Lưu';
+    modalError.textContent = '';
+    modalExtras.replaceChildren(
+        ...(options.extras || []).map((extra) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'action-link-btn';
+            btn.textContent = extra.label;
+            btn.onclick = () => runModalAction(() => extra.onClick(), extra.keepOpen);
+            return btn;
+        }),
+    );
+    modal.hidden = false;
+    if (options.label) {
+        modalInput.focus();
+        modalInput.select();
+    } else {
+        modalSubmit.focus();
+    }
+}
+
+function closeModal() {
+    modal.hidden = true;
+    modalOptions = null;
+}
+
+// onSubmit trả về chuỗi lỗi để giữ popup mở
+async function runModalAction(action, keepOpen) {
+    if (!modalOptions || modalSubmit.disabled) return;
+    const options = modalOptions;
+    modalSubmit.disabled = true;
+    try {
+        const error = await action();
+        if (modalOptions !== options) return;
+        if (error) modalError.textContent = error;
+        else if (!keepOpen) closeModal();
+    } finally {
+        modalSubmit.disabled = false;
+    }
+}
+
+modalForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    runModalAction(() => modalOptions.onSubmit(modalInput.value, modalInput2.value));
+});
+document.getElementById('modalCancel').onclick = closeModal;
+modal.addEventListener('mousedown', (e) => {
+    if (e.target === modal) closeModal();
+});
+modal.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeModal();
+});
+
+function renameNote() {
+    if (!current) return;
+    const note = current;
+    if (sealed(note)) return promptUnlock(note);
+    openModal({
+        title: 'Đổi tiêu đề',
+        label: 'Tiêu đề ghi chú',
+        value: note.title || '',
+        hint: 'Để trống để dùng dòng đầu tiên của ghi chú.',
+        maxLength: 200,
+        onSubmit: (value) => {
+            note.title = value.trim().slice(0, 200) || null;
+            if (note === current) document.title = noteTitle(note) + ' - Notepad';
+            markDirty(note);
+            showToast('Đã đổi tiêu đề');
+        },
+    });
+}
+
+const SLUG_RE = /^[a-zA-Z0-9_-]{3,64}$/;
+
+async function editNoteUrl() {
+    if (!current) return;
+    const note = current;
+    if (sealed(note)) return promptUnlock(note);
+    if (!note.owned) return showToast('Chỉ chủ sở hữu được đổi URL');
+    // Note chưa lưu thì tạo trước để có URL
+    if (note.id === null) markDirty(note);
+    await saveNow();
+    if (note.id === null) return;
+
+    openModal({
+        title: 'Thay đổi URL',
+        label: 'URL ghi chú',
+        prefix: window.location.host + '/',
+        value: note.slug,
+        hint: 'Chỉ gồm chữ, số, "_" hoặc "-", dài 3–64 ký tự.',
+        maxLength: 64,
+        extras: [
+            {
+                label: 'Copy',
+                keepOpen: true,
+                onClick: () => navigator.clipboard.writeText(noteUrl(note)).then(() => showToast('Đã sao chép URL!')),
+            },
+        ],
+        onSubmit: async (value) => {
+            const slug = value.trim();
+            if (!SLUG_RE.test(slug)) return 'URL chỉ gồm chữ, số, "_" hoặc "-", dài 3–64 ký tự';
+            if (slug === note.slug) return;
+            try {
+                const saved = await noteApi(note, '', { method: 'PUT', body: { slug } });
+                note.slug = saved.slug;
+                if (note === current) syncUrl();
+                showToast('Đã đổi URL');
+            } catch (e) {
+                return e.message;
+            }
+        },
+    });
+}
+
+function toggleLineNumbers() {
+    lineNumbers.classList.toggle('hidden');
+}
+
+function toggleMonospace() {
+    codeWrapper.classList.toggle('code-mode');
+    showToast('Đã chuyển đổi font chữ');
+}
+
+function toggleDarkMode() {
+    saveConfig({ theme: config.theme === 'dark' ? 'light' : 'dark' });
+}
+
+function downloadNote() {
+    const extMap = {
+        plaintext: 'txt', javascript: 'js', typescript: 'ts', python: 'py',
+        html: 'html', css: 'css', sql: 'sql', json: 'json', java: 'java',
+        cpp: 'cpp', csharp: 'cs', php: 'php', bash: 'sh'
+    };
+    const ext = extMap[languageSelect.value] || 'txt';
+    const blob = new Blob([editor.value], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `notepad_${new Date().getTime()}.${ext}`;
+    a.click();
+}
+
+function toggleFullscreen() {
+    document.getElementById('notepadWrapper').classList.toggle('fullscreen');
+}
+
+function changeFontSize(delta) {
+    saveConfig({ fontSize: Math.min(28, Math.max(11, currentFontSize + delta)) }, 500);
+}
+
+function setViewMode(mode) {
+    currentMode = mode;
+    const btnMarkdown = document.getElementById('btnMarkdown');
+    const btnCode = document.getElementById('btnCode');
+
+    if (mode === 'markdown') {
+        codeWrapper.style.display = 'none';
+        lineNumbers.style.display = 'none';
+        markdownPreview.style.display = 'block';
+        markdownPreview.innerHTML = DOMPurify.sanitize(marked.parse(editor.value));
+        btnMarkdown.classList.add('active');
+        btnCode.classList.remove('active');
+    } else {
+        codeWrapper.style.display = 'block';
+        lineNumbers.style.display = '';
+        markdownPreview.style.display = 'none';
+        btnCode.classList.add('active');
+        btnMarkdown.classList.remove('active');
+    }
+}
+
+function copyShareLink(type) {
+    if (type === 'view') return copyViewLink();
+    const encoded = btoa(unescape(encodeURIComponent(editor.value)));
+    const url = `${window.location.origin}${window.location.pathname}#${encoded}`;
+    navigator.clipboard.writeText(url).then(() => showToast('Đã sao chép Editable Link!'));
+}
+
+// Share Link: trang chỉ xem domain/share/<slug> (note nháp được lưu trước để link dùng được)
+async function copyViewLink() {
+    if (!current) return;
+    const note = current;
+    if (note.id === null) markDirty(note);
+    await saveNow();
+    if (note.id === null) return;
+    const url = `${window.location.origin}/share/${note.slug}`;
+    navigator.clipboard.writeText(url).then(
+        () => showToast('Đã sao chép Share Link!'),
+        () => showToast(url),
+    );
+}
+
+function showToast(msg) {
+    const toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 2200);
+}
+
+// Chạy khởi tạo
+init();

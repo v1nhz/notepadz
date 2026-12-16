@@ -1,0 +1,28 @@
+# Dependencies / build
+node_modules/
+dist/
+
+# Env (giữ file mẫu)
+.env
+.env.*
+!.env.example
+
+# SQLite data
+data/*
+!data/.gitkeep
+*.db
+*.db-shm
+*.db-wal
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Claude Code (cấu hình cá nhân)
+.claude
