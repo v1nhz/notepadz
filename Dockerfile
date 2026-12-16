@@ -16,7 +16,7 @@ RUN npm run build && npm prune --omit=dev
 FROM node:24-slim
 WORKDIR /app
 ENV NODE_ENV=production \
-    PORT=3000 \
+    PORT=3210 \
     DATABASE_URL=/app/data/notepad.db
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
@@ -27,7 +27,7 @@ COPY src/db/migrations ./src/db/migrations
 RUN mkdir -p data && chown node:node data
 USER node
 VOLUME ["/app/data"]
-EXPOSE 3000
+EXPOSE 3210
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
     CMD node -e "fetch('http://127.0.0.1:' + process.env.PORT + '/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
 CMD ["sh", "-c", "node dist/db/migrate.js && exec node dist/index.js"]

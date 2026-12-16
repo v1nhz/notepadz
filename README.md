@@ -58,16 +58,17 @@ npm run dev          # http://localhost:3000
 ## Docker
 
 ```bash
-docker compose up -d --build     # http://localhost:3000
+docker compose up -d --build     # http://localhost:3210
 ```
 
 Hoặc không dùng compose:
 
 ```bash
 docker build -t notepad .
-docker run -d -p 3000:3000 -v notepad-data:/app/data notepad
+docker run -d -p 3210:3210 -v notepad-data:/app/data notepad
 ```
 
+- Container chạy ở port `3210` (đổi bằng biến `PORT` + mapping port).
 - Container tự chạy migration khi khởi động; dữ liệu SQLite nằm trong volume `/app/data`.
 - Chạy với user `node` (không phải root), có `HEALTHCHECK` gọi `/api/health`.
 - Tạo admin trong container:

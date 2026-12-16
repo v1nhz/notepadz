@@ -3,7 +3,7 @@ services:
     build: .
     image: notepad
     ports:
-      - "3000:3000"
+      - "3210:3210"
     environment:
       NODE_ENV: production
       SESSION_MAX_AGE: 604800
