@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1
-
 # ---- Build: cài deps (better-sqlite3 cần build tools nếu không có prebuilt) + compile TS ----
 FROM node:24-slim AS build
 WORKDIR /app

@@ -2,6 +2,8 @@ services:
   notepad:
     build: .
     image: notepad
+    # Luôn build từ source, không pull image "notepad" từ registry
+    pull_policy: build
     ports:
       - "3210:3210"
     environment:
