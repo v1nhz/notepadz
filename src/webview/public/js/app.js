@@ -1002,9 +1002,21 @@ function setViewMode(mode) {
 
 function copyShareLink(type) {
     if (type === 'view') return copyViewLink();
-    const encoded = btoa(unescape(encodeURIComponent(editor.value)));
-    const url = `${window.location.origin}${window.location.pathname}#${encoded}`;
-    navigator.clipboard.writeText(url).then(() => showToast('Đã sao chép Editable Link!'));
+    return copyCurrentLink();
+}
+
+// Copy Link: URL hiện tại của note (note nháp được lưu trước để link dùng được)
+async function copyCurrentLink() {
+    if (!current) return;
+    const note = current;
+    if (note.id === null) markDirty(note);
+    await saveNow();
+    if (note.id === null) return;
+    const url = noteUrl(note);
+    navigator.clipboard.writeText(url).then(
+        () => showToast('Đã sao chép link!'),
+        () => showToast(url),
+    );
 }
 
 // Share Link: trang chỉ xem domain/share/<slug> (note nháp được lưu trước để link dùng được)
