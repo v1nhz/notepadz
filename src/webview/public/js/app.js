@@ -233,6 +233,7 @@ async function logout() {
         await api('/auth/logout', { method: 'POST' });
     } catch (e) {}
     clearToken();
+    clearRecent();
     // Về "/" → note mới (không mở lại note của tài khoản vừa đăng xuất)
     location.replace('/');
 }
@@ -262,6 +263,15 @@ function renderCurrent() {
     updateLockBtn();
     setStatus(note.id === null ? 'Chưa lưu' : formatTime(note.updatedAt));
     if (currentMode === 'markdown') setViewMode('markdown');
+    trackRecent(note);
+}
+
+function trackRecent(note) {
+    if (note.id === null) return;
+    const url = '/' + note.slug;
+    // Note đang khóa: giữ tiêu đề đã lưu thay vì "Ghi chú đã khóa"
+    const prev = sealed(note) && getRecent().find((r) => r.url === url);
+    addRecent(url, prev ? prev.title : noteTitle(note));
 }
 
 // ---- Khóa bằng mật khẩu: unlock token lưu localStorage, hiệu lực 1 ngày (server kiểm tra) ----
@@ -727,6 +737,58 @@ modal.addEventListener('mousedown', (e) => {
 });
 modal.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') closeModal();
+});
+
+const recentModal = document.getElementById('recentModal');
+const recentSearch = document.getElementById('recentSearch');
+const recentList = document.getElementById('recentList');
+
+function openRecent() {
+    recentSearch.value = '';
+    renderRecent();
+    recentModal.hidden = false;
+    recentSearch.focus();
+}
+
+function renderRecent() {
+    const q = recentSearch.value.trim().toLowerCase();
+    const items = getRecent().filter((r) => r.title.toLowerCase().includes(q));
+    if (!items.length) {
+        const empty = document.createElement('li');
+        empty.className = 'recent-empty';
+        empty.textContent = q ? 'Không tìm thấy' : 'Chưa có mục nào';
+        recentList.replaceChildren(empty);
+        return;
+    }
+    recentList.replaceChildren(
+        ...items.map((r) => {
+            const li = document.createElement('li');
+            li.className = 'note-item';
+            const title = document.createElement('div');
+            title.className = 'note-title';
+            title.textContent = r.title;
+            const meta = document.createElement('div');
+            meta.className = 'note-meta';
+            meta.textContent = formatTime(r.viewedAt);
+            li.append(title, meta);
+            li.onclick = () => {
+                recentModal.hidden = true;
+                const note = notes.find((n) => '/' + n.slug === r.url);
+                if (note) selectNote(note);
+                else location.href = r.url;
+            };
+            return li;
+        }),
+    );
+}
+
+recentSearch.addEventListener('input', renderRecent);
+document.getElementById('recentClose').onclick = () => (recentModal.hidden = true);
+recentModal.addEventListener('mousedown', (e) => {
+    if (e.target === recentModal) recentModal.hidden = true;
+});
+recentModal.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') recentModal.hidden = true;
 });
 
 function renameNote() {

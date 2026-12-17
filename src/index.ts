@@ -16,6 +16,7 @@ app.use(secureHeaders())
 if (!isProd) app.use(logger())
 
 app.use('/static/*', serveStatic({ root: './src/webview/public', rewriteRequestPath: (p) => p.replace(/^\/static/, '') }))
+app.get('/favicon.ico', serveStatic({ path: './src/webview/public/icons/favicon.ico' }))
 app.route('/api', api)
 app.route('/', webview)
 

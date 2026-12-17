@@ -4,6 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Notepad</title>
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/static/icons/favicon-16.png">
+    <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
+    <link rel="manifest" href="/static/icons/site.webmanifest">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/styles/github.min.css" id="hljs-theme">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.8.0/highlight.min.js"></script>
@@ -98,6 +103,9 @@
                 <button class="action-link-btn" onclick="copyShareLink('view')">
                     <i class="fas fa-share"></i> Share Link
                 </button>
+                <button class="action-link-btn" onclick="openRecent()">
+                    <i class="fas fa-history"></i> Recent
+                </button>
             </div>
 
             <div class="stats-bar">
@@ -146,6 +154,21 @@
                 <button type="submit" class="badge-btn" id="modalSubmit">Lưu</button>
             </div>
         </form>
+    </div>
+
+    <div class="modal-backdrop" id="recentModal" hidden>
+        <div class="modal-card page-form">
+            <div class="page-title">Xem gần đây</div>
+            <label class="field">
+                <div class="input-group">
+                    <input type="text" id="recentSearch" placeholder="Tìm theo tiêu đề..." autocomplete="off">
+                </div>
+            </label>
+            <ul class="recent-list" id="recentList"></ul>
+            <div class="modal-actions">
+                <button type="button" class="action-link-btn" id="recentClose">Đóng</button>
+            </div>
+        </div>
     </div>
 
     <div class="toast" id="toast">Đã sao chép liên kết!</div>

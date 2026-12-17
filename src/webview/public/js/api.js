@@ -101,3 +101,23 @@ async function loadTheme() {
         return null;
     }
 }
+
+// Recent: tối đa 30 item xem gần nhất, chỉ lưu localStorage, xóa khi logout
+const RECENT_KEY = 'recent';
+const RECENT_MAX = 30;
+
+function getRecent() {
+    try {
+        return JSON.parse(localStorage.getItem(RECENT_KEY)) || [];
+    } catch (e) {
+        return [];
+    }
+}
+
+function addRecent(url, title) {
+    const list = getRecent().filter((r) => r.url !== url);
+    list.unshift({ url, title, viewedAt: new Date().toISOString() });
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_MAX)));
+}
+
+const clearRecent = () => localStorage.removeItem(RECENT_KEY);

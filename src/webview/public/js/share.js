@@ -74,7 +74,9 @@ function renderHtml() {
 }
 
 function render() {
-    document.title = (item.title || item.content.split('\n').find((l) => l.trim()) || 'Untitled').trim().slice(0, 60) + ' - Notepad';
+    const title = (item.title || item.content.split('\n').find((l) => l.trim()) || 'Untitled').trim().slice(0, 60);
+    document.title = title + ' - Notepad';
+    addRecent(location.pathname, title);
     if (htmlMode) return renderHtml();
     statusEl.hidden = true;
     unlockForm.hidden = true;
