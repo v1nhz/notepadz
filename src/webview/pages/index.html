@@ -48,15 +48,15 @@
                 </select>
 
                 <button class="tool-btn" onclick="createNewNote()" title="Tạo ghi chú mới"><i class="fas fa-plus"></i></button>
+                <button class="tool-btn" id="visibilityBtn" onclick="toggleVisibility()" title="Public/Private"><i class="fas fa-globe-asia"></i></button>
                 <button class="tool-btn" id="lockBtn" onclick="lockNote()" title="Đặt mật khẩu cho ghi chú"><i class="fas fa-unlock"></i></button>
-                <button class="tool-btn" onclick="renameNote()" title="Đặt tên ghi chú"><i class="fas fa-pen"></i></button>
-                <button class="tool-btn" onclick="editNoteUrl()" title="Thay đổi URL ghi chú"><i class="fas fa-globe"></i></button>
+                <button class="tool-btn" onclick="renameNote()" title="Đổi tiêu đề / URL ghi chú"><i class="fas fa-pen"></i></button>
                 <button class="tool-btn" onclick="toggleLineNumbers()" title="Ẩn/Hiện số dòng (Line numbers)"><i class="fas fa-list-ol"></i></button>
                 <button class="tool-btn" onclick="toggleMonospace()" title="Chuyển đổi font Monospace">MO</button>
                 <button class="tool-btn" onclick="toggleDarkMode()" title="Chế độ Sáng / Tối"><i class="fas fa-lightbulb"></i></button>
                 <button class="tool-btn" onclick="downloadNote()" title="Tải file xuống (.txt)"><i class="fas fa-download"></i></button>
                 <button class="badge-btn" onclick="clearFormatting()">Clear All</button>
-                <a class="tool-btn" href="/config" title="Cài đặt"><i class="fas fa-cog"></i></a>
+                <a class="tool-btn" id="configBtn" href="/config" title="Cài đặt" hidden><i class="fas fa-cog"></i></a>
                 <span class="user-area" id="userArea"></span>
             </div>
         </div>
@@ -143,6 +143,7 @@
             <label class="field" id="modalField2" hidden>
                 <span id="modalLabel2"></span>
                 <div class="input-group">
+                    <span class="input-prefix" id="modalPrefix2"></span>
                     <input type="password" id="modalInput2" autocomplete="new-password">
                 </div>
             </label>

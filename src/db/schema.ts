@@ -57,6 +57,8 @@ export const items = sqliteTable(
     content: text('content').notNull().default(''),
     language: text('language').notNull().default('plaintext'),
     passwordHash: text('password_hash'),
+    // Public: ai có URL cũng xem/sửa được; private: chỉ chủ sở hữu
+    isPublic: integer('is_public', { mode: 'boolean' }).notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     deletedAt: timestamp('deleted_at'),

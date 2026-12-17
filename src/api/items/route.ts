@@ -31,6 +31,7 @@ const itemBody = z.object({
   content: z.string().max(1_000_000).optional(),
   language: z.enum(LANGUAGES).optional(),
   slug: slugSchema.optional(),
+  isPublic: z.boolean().optional(),
 })
 
 const passwordBody = z.object({

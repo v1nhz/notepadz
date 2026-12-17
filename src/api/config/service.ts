@@ -8,11 +8,13 @@ export const configSchema = z.object({
   theme: z.enum(['light', 'dark']),
   fontSize: z.number().int().min(11).max(28),
   autoSave: z.boolean(),
+  // Trạng thái public/private của item mới tạo
+  defaultPublic: z.boolean(),
 })
 
 export type Config = z.infer<typeof configSchema>
 
-export const DEFAULT_CONFIG: Config = { theme: 'light', fontSize: 16, autoSave: true }
+export const DEFAULT_CONFIG: Config = { theme: 'light', fontSize: 16, autoSave: true, defaultPublic: true }
 
 const ownerWhere = (owner: Owner) =>
   owner.kind === 'user'

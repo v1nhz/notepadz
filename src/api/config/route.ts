@@ -6,7 +6,7 @@ import { validate } from '../../lib/validate.js'
 import type { AppEnv } from '../../types.js'
 import { configSchema, getConfig, updateConfig } from './service.js'
 
-// strict: không cho ghi field ngoài theme/fontSize/autoSave
+// strict: không cho ghi field ngoài trong configSchema
 const configPatch = z.strictObject(configSchema.shape).partial()
 
 const config = new Hono<AppEnv>()

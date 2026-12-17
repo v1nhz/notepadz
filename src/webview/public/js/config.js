@@ -12,6 +12,7 @@ function fill(cfg) {
     form.querySelector(`input[name="theme"][value="${cfg.theme}"]`).checked = true;
     form.fontSize.value = cfg.fontSize;
     form.autoSave.checked = cfg.autoSave;
+    form.defaultPublic.checked = cfg.defaultPublic;
     document.body.classList.toggle('dark-mode', cfg.theme === 'dark');
 }
 
@@ -42,7 +43,7 @@ form.addEventListener('submit', async (e) => {
     try {
         const cfg = await api('/config', {
             method: 'PUT',
-            body: { theme: form.theme.value, fontSize, autoSave: form.autoSave.checked },
+            body: { theme: form.theme.value, fontSize, autoSave: form.autoSave.checked, defaultPublic: form.defaultPublic.checked },
         });
         fill(cfg);
         setMessage('Đã lưu', true);

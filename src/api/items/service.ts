@@ -4,11 +4,18 @@ import { db } from '../../db/index.js'
 import { itemUnlocks, items } from '../../db/schema.js'
 import { generateToken, hashPassword, hashToken, verifyPassword } from '../../lib/auth.js'
 import { AppError } from '../../lib/response.js'
+import { getConfig } from '../config/service.js'
 import type { Owner } from '../../types.js'
 
-export type ItemInput = { title?: string | null; content?: string; language?: string; slug?: string }
+export type ItemInput = {
+  title?: string | null
+  content?: string
+  language?: string
+  slug?: string
+  isPublic?: boolean
+}
 
-// Truy cập theo id: chỉ chủ sở hữu. Theo slug (URL): chủ sở hữu, hoặc bất kỳ ai nếu item của Guest
+// Truy cập theo id: chỉ chủ sở hữu. Theo slug (URL): chủ sở hữu, hoặc bất kỳ ai nếu item public
 export type ItemRef = { id: number } | { slug: string }
 
 const columns = {
@@ -18,11 +25,12 @@ const columns = {
   content: items.content,
   language: items.language,
   passwordHash: items.passwordHash,
+  isPublic: items.isPublic,
   createdAt: items.createdAt,
   updatedAt: items.updatedAt,
 }
 
-type Row = { content: string; passwordHash: string | null } & Record<string, unknown>
+type Row = { content: string; passwordHash: string | null; isPublic: boolean } & Record<string, unknown>
 type Resolved = { row: Row & { id: number; slug: string | null }; owned: boolean }
 
 // Không bao giờ trả password_hash; item khóa chưa mở → content = null
@@ -91,9 +99,9 @@ const resolve = (owner: Owner, ref: ItemRef): Resolved => {
   const { userId, deviceId, ...row } = found
   const owned =
     owner.kind === 'user' ? userId === owner.userId : userId === null && deviceId === owner.deviceId
-  // Item thuộc tài khoản: chỉ chủ tài khoản xem được
-  if (!owned && userId !== null) {
-    if (owner.kind !== 'user') {
+  // Item private: chỉ chủ sở hữu; item public: ai có URL cũng xem/sửa được
+  if (!owned && !row.isPublic) {
+    if (owner.kind !== 'user' && userId !== null) {
       throw new AppError(401, 'LOGIN_REQUIRED', 'Ghi chú thuộc về một tài khoản, yêu cầu đăng nhập')
     }
     throw new AppError(403, 'FORBIDDEN', 'Bạn không có quyền truy cập ghi chú này')
@@ -137,7 +145,7 @@ export const getItem = (owner: Owner, ref: ItemRef, unlockToken?: string) => {
   return present(row, row.passwordHash === null || isUnlocked(row.id, unlockToken), owned)
 }
 
-export const createItem = (owner: Owner, data: ItemInput) => {
+export const createItem = (owner: Owner, { isPublic: _ignored, ...data }: ItemInput) => {
   if (!owner.deviceId) throw new AppError(400, 'INVALID_REQUEST', 'X-Device-Id is required')
   if (data.slug && slugTaken(data.slug)) throw slugConflict()
   try {
@@ -150,6 +158,8 @@ export const createItem = (owner: Owner, data: ItemInput) => {
         title: data.title ?? null,
         content: data.content ?? '',
         language: data.language ?? 'plaintext',
+        // Theo config tại thời điểm tạo
+        isPublic: getConfig(owner).defaultPublic,
       })
       .returning(columns)
       .get()
@@ -163,6 +173,7 @@ export const createItem = (owner: Owner, data: ItemInput) => {
 export const updateItem = (owner: Owner, ref: ItemRef, data: ItemInput, unlockToken?: string) => {
   const { row: current, owned } = resolveAccessible(owner, ref, unlockToken)
   if (Object.keys(data).length === 0) return present(current, true, owned)
+  if (data.isPublic !== undefined && data.isPublic !== current.isPublic && !owned) throw ownerOnly()
   if (data.slug !== undefined && data.slug !== current.slug) {
     if (!owned) throw ownerOnly()
     if (slugTaken(data.slug)) throw slugConflict()
