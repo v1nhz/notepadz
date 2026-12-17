@@ -1,9 +1,10 @@
 services:
   notepad:
-    build: .
-    image: notepad
-    # Luôn build từ source, không pull image "notepad" từ registry
-    pull_policy: build
+    build:
+      context: .
+      dockerfile: Dockerfile
+      no_cache: true
+    image: notepad:latest
     ports:
       - "3210:3210"
     environment:
