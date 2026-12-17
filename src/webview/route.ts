@@ -3,10 +3,17 @@ import { readFile } from 'node:fs/promises'
 
 const PAGES_DIR = 'src/webview/pages'
 
-const page = (name: string) => async () =>
-  new Response(await readFile(`${PAGES_DIR}/${name}.html`, 'utf8'), {
-    headers: { 'Content-Type': 'text/html; charset=utf-8' },
+// Cache-busting: mỗi lần deploy (khởi động server) asset JS/CSS có URL mới,
+// tránh trình duyệt/proxy (Cloudflare...) giữ bản cũ
+const ASSET_VERSION = Date.now().toString(36)
+const ASSET_RE = /(\/static\/(?:js|css)\/[\w.-]+\.(?:js|css))"/g
+
+const page = (name: string) => async () => {
+  const html = await readFile(`${PAGES_DIR}/${name}.html`, 'utf8')
+  return new Response(html.replace(ASSET_RE, `$1?v=${ASSET_VERSION}"`), {
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' },
   })
+}
 
 const webview = new Hono()
 
