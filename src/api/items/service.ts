@@ -56,7 +56,7 @@ const visible = (owner: Owner, id?: number) =>
 const alive = (id: number) => and(eq(items.id, id), isNull(items.deletedAt))
 
 const notFound = () => new AppError(404, 'NOT_FOUND', 'Item not found')
-const ownerOnly = () => new AppError(403, 'FORBIDDEN', 'Chỉ chủ sở hữu được thực hiện thao tác này')
+const ownerOnly = () => new AppError(403, 'FORBIDDEN', 'Only the owner can perform this action')
 
 const SLUG_CHARS = 'abcdefghijklmnopqrstuvwxyz0123456789'
 const slugTaken = (slug: string) =>
@@ -69,7 +69,7 @@ const randomSlug = () => {
   }
 }
 
-const slugConflict = () => new AppError(409, 'CONFLICT', 'URL đã được sử dụng')
+const slugConflict = () => new AppError(409, 'CONFLICT', 'URL is already in use')
 
 // Slug unique toàn hệ thống (kể cả item đã xóa mềm)
 const isUniqueError = (e: unknown) =>
@@ -99,12 +99,13 @@ const resolve = (owner: Owner, ref: ItemRef): Resolved => {
   const { userId, deviceId, ...row } = found
   const owned =
     owner.kind === 'user' ? userId === owner.userId : userId === null && deviceId === owner.deviceId
-  // Item private: chỉ chủ sở hữu; item public: ai có URL cũng xem/sửa được
-  if (!owned && !row.isPublic) {
+  // Item private: chỉ chủ sở hữu; item public: ai có URL cũng xem/sửa được.
+  // Item có mật khẩu: ai có URL đều vào được, thao tác cần nhập đúng mật khẩu (resolveAccessible)
+  if (!owned && !row.isPublic && row.passwordHash === null) {
     if (owner.kind !== 'user' && userId !== null) {
-      throw new AppError(401, 'LOGIN_REQUIRED', 'Ghi chú thuộc về một tài khoản, yêu cầu đăng nhập')
+      throw new AppError(401, 'LOGIN_REQUIRED', 'This note belongs to an account, please log in')
     }
-    throw new AppError(403, 'FORBIDDEN', 'Bạn không có quyền truy cập ghi chú này')
+    throw new AppError(403, 'FORBIDDEN', 'You do not have access to this note')
   }
   return { row, owned }
 }
@@ -127,7 +128,7 @@ const isUnlocked = (id: number, token?: string) =>
 const resolveAccessible = (owner: Owner, ref: ItemRef, unlockToken?: string) => {
   const resolved = resolve(owner, ref)
   if (resolved.row.passwordHash !== null && !isUnlocked(resolved.row.id, unlockToken)) {
-    throw new AppError(403, 'LOCKED', 'Ghi chú đã khóa, cần nhập mật khẩu')
+    throw new AppError(403, 'LOCKED', 'This note is locked, password required')
   }
   return resolved
 }
@@ -207,7 +208,7 @@ export const unlockItem = async (owner: Owner, ref: ItemRef, password: string) =
     return { item: present(row, true, owned), unlockToken: null, expiresAt: null }
   }
   if (!(await verifyPassword(password, row.passwordHash))) {
-    throw new AppError(403, 'WRONG_PASSWORD', 'Mật khẩu không đúng')
+    throw new AppError(403, 'WRONG_PASSWORD', 'Incorrect password')
   }
   return { item: present(row, true, owned), ...issueUnlock(row.id) }
 }

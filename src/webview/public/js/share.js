@@ -119,12 +119,12 @@ async function load() {
         item = await api(`/items/s/${encodeURIComponent(slug)}`, { headers: unlockHeaders(slug) });
     } catch (e) {
         if (e.code === 'LOGIN_REQUIRED') {
-            return showStatus('Ghi chú thuộc về một tài khoản, yêu cầu đăng nhập.', {
+            return showStatus('This note belongs to an account, please log in.', {
                 href: '/login?next=' + encodeURIComponent(location.pathname),
-                text: 'Đăng nhập',
+                text: 'Log in',
             });
         }
-        return showStatus(e.status === 404 ? 'Không tìm thấy ghi chú.' : e.message);
+        return showStatus(e.status === 404 ? 'Note not found.' : e.message);
     }
     if (item.content !== null) return render();
     storeUnlock(item, null);
@@ -137,7 +137,7 @@ unlockForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const password = document.getElementById('unlockPassword').value;
     const error = document.getElementById('unlockError');
-    if (!password) return (error.textContent = 'Vui lòng nhập mật khẩu');
+    if (!password) return (error.textContent = 'Please enter the password');
     try {
         const r = await api(`/items/s/${encodeURIComponent(slug)}/unlock`, { method: 'POST', body: { password } });
         storeUnlock(item, r.unlockToken, r.expiresAt);

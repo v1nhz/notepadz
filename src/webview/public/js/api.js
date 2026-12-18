@@ -47,7 +47,7 @@ async function api(path, { method = 'GET', body, headers: extra } = {}) {
             body: body === undefined ? undefined : JSON.stringify(body),
         });
     } catch (e) {
-        throw new ApiError(0, 'NETWORK_ERROR', 'Không kết nối được máy chủ');
+        throw new ApiError(0, 'NETWORK_ERROR', 'Cannot connect to the server');
     }
 
     const json = await res.json().catch(() => null);
@@ -55,7 +55,7 @@ async function api(path, { method = 'GET', body, headers: extra } = {}) {
         // Token hết hạn/không hợp lệ → quay về Guest
         if (res.status === 401 && token) clearToken();
         const err = json && json.error;
-        throw new ApiError(res.status, err ? err.code : 'INTERNAL_ERROR', err ? err.message : 'Lỗi không xác định');
+        throw new ApiError(res.status, err ? err.code : 'INTERNAL_ERROR', err ? err.message : 'Unknown error');
     }
     return json.data;
 }

@@ -19,12 +19,12 @@ function fill(cfg) {
 async function load() {
     try {
         const user = getToken() ? await api('/auth/me').catch(() => null) : null;
-        ownerEl.textContent = user ? `Lưu cho tài khoản: ${user.username}` : 'Lưu cho trình duyệt này (Guest)';
+        ownerEl.textContent = user ? `Saved for account: ${user.username}` : 'Saved for this browser (Guest)';
         fill(await api('/config'));
         submitBtn.disabled = false;
     } catch (e) {
         ownerEl.textContent = '';
-        setMessage('Không tải được cài đặt: ' + e.message);
+        setMessage('Failed to load settings: ' + e.message);
     }
 }
 
@@ -37,7 +37,7 @@ form.addEventListener('submit', async (e) => {
     e.preventDefault();
     setMessage('');
     const fontSize = Number(form.fontSize.value);
-    if (!Number.isInteger(fontSize) || fontSize < 11 || fontSize > 28) return setMessage('Font size phải từ 11 đến 28');
+    if (!Number.isInteger(fontSize) || fontSize < 11 || fontSize > 28) return setMessage('Font size must be between 11 and 28');
 
     submitBtn.disabled = true;
     try {
@@ -46,9 +46,9 @@ form.addEventListener('submit', async (e) => {
             body: { theme: form.theme.value, fontSize, autoSave: form.autoSave.checked, defaultPublic: form.defaultPublic.checked },
         });
         fill(cfg);
-        setMessage('Đã lưu', true);
+        setMessage('Saved', true);
     } catch (err) {
-        setMessage('Lưu thất bại: ' + err.message);
+        setMessage('Save failed: ' + err.message);
     } finally {
         submitBtn.disabled = false;
     }

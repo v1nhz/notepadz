@@ -50,14 +50,14 @@ const sealed = (note) => !!note && note.locked && note.content === null;
 
 function noteTitle(note) {
     if (note.title) return note.title;
-    if (note.content === null) return 'Ghi chú đã khóa';
+    if (note.content === null) return 'Locked note';
     const firstLine = note.content.split('\n').find((l) => l.trim());
     return firstLine ? firstLine.trim().slice(0, 60) : 'Untitled';
 }
 
 function formatTime(iso) {
     const d = new Date(iso);
-    return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' ' + d.toLocaleDateString('vi-VN');
+    return d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) + ' ' + d.toLocaleDateString('en-GB');
 }
 
 function setStatus(text) {
@@ -66,9 +66,12 @@ function setStatus(text) {
 
 // Khởi tạo dữ liệu
 async function init() {
-    if (window.innerWidth <= 768) mainArea.classList.add('sidebar-hidden');
+    // Sidebar: nhớ trạng thái trong localStorage; browser mới / mobile mặc định đóng
+    if (window.innerWidth > 768 && localStorage.getItem(SIDEBAR_KEY) === 'open') {
+        mainArea.classList.remove('sidebar-hidden');
+    }
     applyConfig();
-    setStatus('Đang tải...');
+    setStatus('Loading...');
 
     try {
         // Token sai/hết hạn → api() xóa token → tiếp tục ở chế độ Guest
@@ -83,8 +86,8 @@ async function init() {
     } catch (e) {
         listState = 'error';
         renderNoteList();
-        setStatus('Không tải được dữ liệu');
-        showToast('Không tải được dữ liệu: ' + e.message);
+        setStatus('Failed to load data');
+        showToast('Failed to load data: ' + e.message);
         return;
     }
 
@@ -132,9 +135,9 @@ function openDraft(slug) {
 
 function promptLogin(slug) {
     openModal({
-        title: 'Yêu cầu đăng nhập',
-        message: `Ghi chú /${slug} thuộc về một tài khoản. Đăng nhập để xem và chỉnh sửa.`,
-        submitLabel: 'Đăng nhập',
+        title: 'Login required',
+        message: `Note /${slug} belongs to an account. Log in to view and edit it.`,
+        submitLabel: 'Log in',
         onSubmit: () => {
             location.href = '/login?next=' + encodeURIComponent('/' + slug);
         },
@@ -173,13 +176,13 @@ function renderNoteList() {
 
             const meta = document.createElement('div');
             meta.className = 'note-meta';
-            meta.textContent = n.id === null ? 'Chưa lưu' : formatTime(n.updatedAt);
+            meta.textContent = n.id === null ? 'Not saved' : formatTime(n.updatedAt);
             if (n.locked) meta.insertAdjacentHTML('afterbegin', '<i class="fas fa-lock"></i>');
-            if (!n.owned) meta.insertAdjacentHTML('afterbegin', '<i class="fas fa-share-alt" title="Ghi chú mở qua URL"></i>');
+            if (!n.owned) meta.insertAdjacentHTML('afterbegin', '<i class="fas fa-share-alt" title="Note opened via URL"></i>');
 
             const del = document.createElement('button');
             del.className = 'tool-btn note-delete';
-            del.title = 'Xóa ghi chú';
+            del.title = 'Delete note';
             del.innerHTML = '<i class="fas fa-trash"></i>';
             del.onclick = (e) => {
                 e.stopPropagation();
@@ -192,7 +195,7 @@ function renderNoteList() {
                 // Note của người khác: Clone thành note của mình (cùng vị trí nút Xóa)
                 const clone = document.createElement('button');
                 clone.className = 'tool-btn note-delete';
-                clone.title = 'Clone thành ghi chú của bạn';
+                clone.title = 'Clone as your own note';
                 clone.innerHTML = '<i class="fas fa-clone"></i>';
                 clone.onclick = (e) => {
                     e.stopPropagation();
@@ -204,16 +207,17 @@ function renderNoteList() {
         }),
     );
     noteEmptyEl.textContent =
-        listState === 'loading' ? 'Đang tải...'
-        : listState === 'error' ? 'Không tải được dữ liệu. Hãy tải lại trang.'
-        : q ? 'Không tìm thấy ghi chú'
-        : 'Không có ghi chú';
+        listState === 'loading' ? 'Loading...'
+        : listState === 'error' ? 'Failed to load data. Please reload the page.'
+        : q ? 'No notes found'
+        : 'No notes';
     noteEmptyEl.style.display = visible.length ? 'none' : 'block';
 }
 
 function renderUserArea() {
     const area = document.getElementById('userArea');
     document.getElementById('configBtn').hidden = !currentUser;
+    document.getElementById('visibilityBtn').hidden = !currentUser;
     if (currentUser) {
         const name = document.createElement('span');
         name.className = 'user-name';
@@ -223,7 +227,7 @@ function renderUserArea() {
 
         const out = document.createElement('button');
         out.className = 'tool-btn';
-        out.title = 'Đăng xuất';
+        out.title = 'Log out';
         out.innerHTML = '<i class="fas fa-sign-out-alt"></i>';
         out.onclick = logout;
         area.replaceChildren(name, out);
@@ -234,7 +238,7 @@ function renderUserArea() {
         login.onclick = () => {
             login.href = '/login?next=' + encodeURIComponent(window.location.pathname);
         };
-        login.textContent = 'Đăng nhập';
+        login.textContent = 'Log in';
         area.replaceChildren(login);
     }
 }
@@ -267,7 +271,7 @@ function renderCurrent() {
     const isSealed = sealed(note);
     editor.value = note.content ?? '';
     editor.readOnly = isSealed;
-    editor.placeholder = isSealed ? 'Ghi chú đã khóa. Bấm biểu tượng 🔒 để nhập mật khẩu.' : EDITOR_PLACEHOLDER;
+    editor.placeholder = isSealed ? 'This note is locked. Click the 🔒 icon to enter the password.' : EDITOR_PLACEHOLDER;
     languageSelect.value = note.language || 'plaintext';
     document.title = noteTitle(note) + ' - Notepad';
     syncUrl();
@@ -275,7 +279,7 @@ function renderCurrent() {
     updateEditorState();
     updateLockBtn();
     updateVisibilityBtn();
-    setStatus(note.id === null ? 'Chưa lưu' : formatTime(note.updatedAt));
+    setStatus(note.id === null ? 'Not saved' : formatTime(note.updatedAt));
     if (currentMode === 'markdown') setViewMode('markdown');
     trackRecent(note);
 }
@@ -294,13 +298,13 @@ function updateVisibilityBtn() {
     const isPublic = !current || current.isPublic;
     btn.innerHTML = isPublic ? '<i class="fas fa-globe-asia"></i>' : '<i class="fas fa-user-lock"></i>';
     btn.classList.toggle('active', !isPublic);
-    btn.title = isPublic ? 'Public: ai có URL cũng xem/sửa được' : 'Private: chỉ chủ sở hữu xem/sửa được';
+    btn.title = isPublic ? 'Public: anyone with the URL can view/edit' : 'Private: only the owner can view/edit';
 }
 
 async function toggleVisibility() {
     const note = current;
     if (!note) return;
-    if (!note.owned) return showToast('Chỉ chủ sở hữu được đổi public/private');
+    if (!note.owned) return showToast('Only the owner can change public/private');
     if (sealed(note)) return promptUnlock(note);
     // Note nháp: lưu trước để có item trên server
     if (note.id === null) markDirty(note);
@@ -310,9 +314,9 @@ async function toggleVisibility() {
         const item = await noteApi(note, '', { method: 'PUT', body: { isPublic: !note.isPublic } });
         note.isPublic = item.isPublic;
         if (note === current) updateVisibilityBtn();
-        showToast(item.isPublic ? 'Đã chuyển sang Public' : 'Đã chuyển sang Private');
+        showToast(item.isPublic ? 'Switched to Public' : 'Switched to Private');
     } catch (e) {
-        showToast('Đổi trạng thái thất bại: ' + e.message);
+        showToast('Failed to change visibility: ' + e.message);
     }
 }
 
@@ -336,7 +340,7 @@ function updateLockBtn() {
     const locked = !!(current && current.locked);
     btn.innerHTML = locked ? '<i class="fas fa-lock"></i>' : '<i class="fas fa-unlock"></i>';
     btn.classList.toggle('active', locked);
-    btn.title = locked ? 'Ghi chú đang khóa bằng mật khẩu' : 'Đặt mật khẩu cho ghi chú';
+    btn.title = locked ? 'Note is password-locked' : 'Set a password for this note';
 }
 
 async function openSealed(note) {
@@ -345,7 +349,7 @@ async function openSealed(note) {
             const item = await noteApi(note);
             if (item.content !== null) return applyItem(note, item);
         } catch (e) {
-            return showToast('Không tải được ghi chú: ' + e.message);
+            return showToast('Failed to load note: ' + e.message);
         }
         storeUnlock(note, null);
     }
@@ -354,19 +358,19 @@ async function openSealed(note) {
 
 function promptUnlock(note) {
     openModal({
-        title: 'Ghi chú đã khóa',
-        label: 'Nhập mật khẩu để mở',
+        title: 'Locked note',
+        label: 'Enter the password to open',
         type: 'password',
-        submitLabel: 'Mở khóa',
-        hint: 'Thiết bị này sẽ được mở trong 1 ngày.',
+        submitLabel: 'Unlock',
+        hint: 'This device stays unlocked for 1 day.',
         maxLength: 72,
         onSubmit: async (password) => {
-            if (!password) return 'Vui lòng nhập mật khẩu';
+            if (!password) return 'Please enter the password';
             try {
                 const r = await noteApi(note, '/unlock', { method: 'POST', body: { password } });
                 storeUnlock(note, r.unlockToken, r.expiresAt);
                 applyItem(note, r.item);
-                showToast('Đã mở khóa');
+                showToast('Unlocked');
             } catch (e) {
                 return e.message;
             }
@@ -375,16 +379,16 @@ function promptUnlock(note) {
 }
 
 function checkNewPassword(password, confirm) {
-    if (password.length < 4) return 'Mật khẩu tối thiểu 4 ký tự';
-    if (new TextEncoder().encode(password).length > 72) return 'Mật khẩu tối đa 72 byte';
-    if (password !== confirm) return 'Mật khẩu nhập lại không khớp';
+    if (password.length < 4) return 'Password must be at least 4 characters';
+    if (new TextEncoder().encode(password).length > 72) return 'Password must be at most 72 bytes';
+    if (password !== confirm) return 'Passwords do not match';
 }
 
 async function lockNote() {
     if (!current) return;
     const note = current;
     if (sealed(note)) return promptUnlock(note);
-    if (!note.owned) return showToast('Chỉ chủ sở hữu được đặt mật khẩu');
+    if (!note.owned) return showToast('Only the owner can set a password');
     if (note.id === null) markDirty(note);
     await saveNow();
     if (note.id === null) return;
@@ -398,7 +402,7 @@ async function lockNote() {
             const r = await noteApi(note, '/lock', { method: 'PUT', body: { password } });
             storeUnlock(note, r.unlockToken, r.expiresAt);
             applyItem(note, r.item);
-            showToast(wasLocked ? 'Đã đổi mật khẩu' : 'Đã khóa ghi chú');
+            showToast(wasLocked ? 'Password changed' : 'Note locked');
         } catch (e) {
             return e.message;
         }
@@ -406,50 +410,50 @@ async function lockNote() {
 
     if (!note.locked) {
         return openModal({
-            title: 'Khóa ghi chú',
-            label: 'Mật khẩu',
-            label2: 'Nhập lại mật khẩu',
+            title: 'Lock note',
+            label: 'Password',
+            label2: 'Confirm password',
             type: 'password',
-            submitLabel: 'Khóa',
-            hint: 'Cần nhập mật khẩu mỗi khi mở ghi chú; sau khi nhập, thiết bị được mở trong 1 ngày.',
+            submitLabel: 'Lock',
+            hint: 'The password is required to open this note; once entered, the device stays unlocked for 1 day.',
             maxLength: 72,
             onSubmit: setPassword,
         });
     }
 
     openModal({
-        title: 'Ghi chú đang khóa',
-        label: 'Mật khẩu mới',
-        label2: 'Nhập lại mật khẩu mới',
+        title: 'Note is locked',
+        label: 'New password',
+        label2: 'Confirm new password',
         type: 'password',
-        submitLabel: 'Đổi mật khẩu',
+        submitLabel: 'Change password',
         maxLength: 72,
         onSubmit: setPassword,
         extras: [
             {
-                label: 'Gỡ khóa',
+                label: 'Remove lock',
                 onClick: async () => {
                     try {
                         await saveNow();
                         const item = await noteApi(note, '/lock', { method: 'DELETE' });
                         storeUnlock(note, null);
                         applyItem(note, item);
-                        showToast('Đã gỡ khóa');
+                        showToast('Lock removed');
                     } catch (e) {
                         return e.message;
                     }
                 },
             },
             {
-                label: 'Khóa lại ngay',
+                label: 'Re-lock now',
                 onClick: async () => {
                     await saveNow();
-                    if (pendingNote === note) return 'Chưa lưu được nội dung, thử lại sau';
+                    if (pendingNote === note) return 'Content not saved yet, try again later';
                     storeUnlock(note, null);
                     note.content = null;
                     if (note === current) renderCurrent();
                     renderNoteList();
-                    showToast('Đã khóa lại');
+                    showToast('Re-locked');
                 },
             },
         ],
@@ -460,7 +464,7 @@ async function lockNote() {
 function markDirty(note) {
     note.updatedAt = new Date().toISOString();
     pendingNote = note;
-    setStatus('Chưa lưu');
+    setStatus('Not saved');
     renderNoteList();
     clearTimeout(saveTimer);
     if (config.autoSave) saveTimer = setTimeout(saveNow, 800);
@@ -474,7 +478,7 @@ async function saveNow() {
     const note = pendingNote;
     if (!note) return;
     pendingNote = null;
-    if (note === current) setStatus('Đang lưu...');
+    if (note === current) setStatus('Saving...');
 
     const body = { title: note.title, content: note.content, language: note.language };
     if (note.id === null && note.slug) body.slug = note.slug;
@@ -500,11 +504,11 @@ async function saveNow() {
             // URL đã thuộc người khác → bỏ URL, server tạo URL ngẫu nhiên ở lần lưu sau
             if (body.slug && (e.status === 409 || e.status === 400)) {
                 note.slug = null;
-                showToast(`URL /${body.slug} không dùng được, đã tạo URL mới`);
+                showToast(`URL /${body.slug} is unavailable, a new URL was created`);
                 return;
             }
-            if (note === current) setStatus('Lưu thất bại');
-            showToast('Lưu thất bại: ' + e.message);
+            if (note === current) setStatus('Save failed');
+            showToast('Save failed: ' + e.message);
             // Unlock token hết hạn → nhập lại mật khẩu (giữ nội dung đang sửa)
             if (e.code === 'LOCKED') {
                 storeUnlock(note, null);
@@ -541,7 +545,7 @@ function saveConfig(patch, delay = 0) {
     applyConfig();
     clearTimeout(configTimer);
     configTimer = setTimeout(() => {
-        api('/config', { method: 'PUT', body: config }).catch((e) => showToast('Lưu cài đặt thất bại: ' + e.message));
+        api('/config', { method: 'PUT', body: config }).catch((e) => showToast('Failed to save settings: ' + e.message));
     }, delay);
 }
 
@@ -664,7 +668,7 @@ async function createNewNote() {
 
 async function deleteNote(note) {
     if (sealed(note)) {
-        showToast('Cần mở khóa ghi chú trước khi xóa');
+        showToast('Unlock the note before deleting');
         if (note === current) promptUnlock(note);
         return;
     }
@@ -676,13 +680,13 @@ async function deleteNote(note) {
     preview.append(name);
     const warn = document.createElement('div');
     warn.className = 'delete-warning';
-    warn.innerHTML = '<i class="fas fa-exclamation-triangle"></i> Ghi chú sẽ bị xóa vĩnh viễn và không thể khôi phục.';
+    warn.innerHTML = '<i class="fas fa-exclamation-triangle"></i> This note will be permanently deleted and cannot be recovered.';
     const message = document.createDocumentFragment();
     message.append(preview, warn);
     openModal({
-        title: 'Xóa ghi chú?',
+        title: 'Delete note?',
         message,
-        submitLabel: 'Xóa',
+        submitLabel: 'Delete',
         danger: true,
         onSubmit: () => removeNote(note),
     });
@@ -699,7 +703,7 @@ async function removeNote(note) {
         try {
             await noteApi(note, '', { method: 'DELETE' });
         } catch (e) {
-            if (e.status !== 404) return 'Xóa thất bại: ' + e.message;
+            if (e.status !== 404) return 'Delete failed: ' + e.message;
         }
     }
 
@@ -707,13 +711,13 @@ async function removeNote(note) {
     if (notes.length === 0) notes.push(makeNote());
     if (note === current) await selectNote(sortedNotes()[0]);
     else renderNoteList();
-    showToast('Đã xóa ghi chú');
+    showToast('Note deleted');
 }
 
 // Clone note của người khác thành note mới của mình, mở luôn note mới
 async function cloneNote(note) {
     if (sealed(note)) {
-        showToast('Cần mở khóa ghi chú trước khi clone');
+        showToast('Unlock the note before cloning');
         if (note === current) promptUnlock(note);
         return;
     }
@@ -726,9 +730,9 @@ async function cloneNote(note) {
         const copy = { ...item };
         notes.push(copy);
         await selectNote(copy);
-        showToast('Đã clone ghi chú');
+        showToast('Note cloned');
     } catch (e) {
-        showToast('Clone thất bại: ' + e.message);
+        showToast('Clone failed: ' + e.message);
     }
 }
 
@@ -738,8 +742,11 @@ function clearFormatting() {
     onEditorChange();
 }
 
+const SIDEBAR_KEY = 'sidebar';
+
 function toggleSidebar() {
-    mainArea.classList.toggle('sidebar-hidden');
+    const hidden = mainArea.classList.toggle('sidebar-hidden');
+    localStorage.setItem(SIDEBAR_KEY, hidden ? 'closed' : 'open');
 }
 
 // ---- Popup sửa tiêu đề / URL ----
@@ -776,7 +783,7 @@ function openModal(options) {
     modalInput2.autocomplete = modalInput2.type === 'password' ? 'new-password' : 'off';
     modalInput2.value = options.value2 || '';
     modalInput2.maxLength = options.maxLength2 || options.maxLength;
-    modalSubmit.textContent = options.submitLabel || 'Lưu';
+    modalSubmit.textContent = options.submitLabel || 'Save';
     modalError.textContent = '';
     modalExtras.replaceChildren(
         ...(options.extras || []).map((extra) => {
@@ -846,7 +853,7 @@ function renderRecent() {
     if (!items.length) {
         const empty = document.createElement('li');
         empty.className = 'recent-empty';
-        empty.textContent = q ? 'Không tìm thấy' : 'Chưa có mục nào';
+        empty.textContent = q ? 'No results' : 'No items yet';
         recentList.replaceChildren(empty);
         return;
     }
@@ -893,29 +900,29 @@ function renameNote() {
     if (sealed(note)) return promptUnlock(note);
     const canEditUrl = note.owned;
     openModal({
-        title: canEditUrl ? 'Đổi tiêu đề / URL' : 'Đổi tiêu đề',
-        label: 'Tiêu đề ghi chú',
+        title: canEditUrl ? 'Change title / URL' : 'Change title',
+        label: 'Note title',
         value: note.title || '',
         maxLength: 200,
-        label2: canEditUrl ? 'URL ghi chú' : '',
+        label2: canEditUrl ? 'Note URL' : '',
         type2: 'text',
         prefix2: window.location.host + '/',
         value2: note.slug || '',
         maxLength2: 64,
-        hint: 'Tiêu đề để trống sẽ dùng dòng đầu tiên của ghi chú.' +
-            (canEditUrl ? ' URL chỉ gồm chữ, số, "_" hoặc "-", dài 3–64 ký tự.' : ''),
+        hint: 'Leave the title empty to use the first line of the note.' +
+            (canEditUrl ? ' URL may only contain letters, numbers, "_" or "-" (3–64 characters).' : ''),
         extras: note.id === null ? [] : [
             {
                 label: 'Copy URL',
                 keepOpen: true,
-                onClick: () => navigator.clipboard.writeText(noteUrl(note)).then(() => showToast('Đã sao chép URL!')),
+                onClick: () => navigator.clipboard.writeText(noteUrl(note)).then(() => showToast('URL copied!')),
             },
         ],
         onSubmit: async (titleValue, slugValue) => {
             const title = titleValue.trim().slice(0, 200) || null;
             const slug = slugValue.trim();
             const slugChanged = canEditUrl && slug !== (note.slug || '');
-            if (slugChanged && !SLUG_RE.test(slug)) return 'URL chỉ gồm chữ, số, "_" hoặc "-", dài 3–64 ký tự';
+            if (slugChanged && !SLUG_RE.test(slug)) return 'URL may only contain letters, numbers, "_" or "-" (3–64 characters)';
             if (!slugChanged && title === note.title) return;
 
             if (slugChanged && note.id !== null) {
@@ -939,7 +946,7 @@ function renameNote() {
                 document.title = noteTitle(note) + ' - Notepad';
             }
             renderNoteList();
-            showToast('Đã lưu thay đổi');
+            showToast('Changes saved');
         },
     });
 }
@@ -950,7 +957,7 @@ function toggleLineNumbers() {
 
 function toggleMonospace() {
     codeWrapper.classList.toggle('code-mode');
-    showToast('Đã chuyển đổi font chữ');
+    showToast('Font toggled');
 }
 
 function toggleDarkMode() {
@@ -1014,7 +1021,7 @@ async function copyCurrentLink() {
     if (note.id === null) return;
     const url = noteUrl(note);
     navigator.clipboard.writeText(url).then(
-        () => showToast('Đã sao chép link!'),
+        () => showToast('Link copied!'),
         () => showToast(url),
     );
 }
@@ -1028,7 +1035,7 @@ async function copyViewLink() {
     if (note.id === null) return;
     const url = `${window.location.origin}/share/${note.slug}`;
     navigator.clipboard.writeText(url).then(
-        () => showToast('Đã sao chép Share Link!'),
+        () => showToast('Share Link copied!'),
         () => showToast(url),
     );
 }

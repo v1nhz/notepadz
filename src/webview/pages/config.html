@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Cài đặt - Notepad</title>
+    <title>Settings - Notepad</title>
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/png" sizes="32x32" href="/static/icons/favicon-32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="/static/icons/favicon-16.png">
@@ -21,8 +21,8 @@
             </a>
         </div>
         <form class="page-form" id="configForm" novalidate>
-            <h1 class="page-title">Cài đặt</h1>
-            <span class="form-hint" id="configOwner">Đang tải...</span>
+            <h1 class="page-title">Settings</h1>
+            <span class="form-hint" id="configOwner">Loading...</span>
             <div class="field">Theme
                 <div class="radio-group">
                     <label class="radio-row"><input type="radio" name="theme" value="light"> Light</label>
@@ -38,14 +38,14 @@
             </label>
             <label class="check-row">
                 <input type="checkbox" name="defaultPublic">
-                Ghi chú mới ở chế độ Public
+                New notes are Public
             </label>
-            <span class="form-hint">Public: ai có URL cũng xem/sửa được. Private: chỉ chủ sở hữu.</span>
-            <span class="form-hint">Tắt Auto Save: nhấn Ctrl/Cmd + S để lưu.</span>
+            <span class="form-hint">Public: anyone with the URL can view/edit. Private: owner only.</span>
+            <span class="form-hint">With Auto Save off: press Ctrl/Cmd + S to save.</span>
             <div class="form-error" id="formError" role="alert"></div>
-            <button type="submit" class="badge-btn btn-block" disabled>Lưu</button>
+            <button type="submit" class="badge-btn btn-block" disabled>Save</button>
             <div class="form-links">
-                <a href="/">← Quay lại Notepad</a>
+                <a href="/">← Back to Notepad</a>
             </div>
         </form>
     </div>

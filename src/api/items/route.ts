@@ -17,8 +17,8 @@ const RESERVED_SLUGS = ['api', 'static', 'login', 'register', 'config', 'health'
 const slugSchema = z
   .string()
   .trim()
-  .regex(/^[a-zA-Z0-9_-]{3,64}$/, 'URL chỉ gồm chữ, số, "_" hoặc "-", dài 3–64 ký tự')
-  .refine((v) => !RESERVED_SLUGS.includes(v.toLowerCase()), 'URL này đã được hệ thống dùng')
+  .regex(/^[a-zA-Z0-9_-]{3,64}$/, 'URL may only contain letters, numbers, "_" or "-" (3–64 characters)')
+  .refine((v) => !RESERVED_SLUGS.includes(v.toLowerCase()), 'This URL is reserved by the system')
 
 const itemBody = z.object({
   title: z
@@ -37,8 +37,8 @@ const itemBody = z.object({
 const passwordBody = z.object({
   password: z
     .string()
-    .min(4, 'Mật khẩu tối thiểu 4 ký tự')
-    .refine((v) => Buffer.byteLength(v) <= 72, 'Mật khẩu tối đa 72 byte'),
+    .min(4, 'Password must be at least 4 characters')
+    .refine((v) => Buffer.byteLength(v) <= 72, 'Password must be at most 72 bytes'),
 })
 
 const unlockToken = (c: Context<AppEnv>) => c.req.header('X-Unlock-Token') || undefined

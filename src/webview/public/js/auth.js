@@ -12,9 +12,9 @@ if (getToken()) {
 }
 
 const ERROR_MESSAGES = {
-    CONFLICT: 'Username đã tồn tại',
-    UNAUTHORIZED: 'Sai username hoặc mật khẩu',
-    NETWORK_ERROR: 'Không kết nối được máy chủ',
+    CONFLICT: 'Username already exists',
+    UNAUTHORIZED: 'Incorrect username or password',
+    NETWORK_ERROR: 'Cannot connect to the server',
 };
 
 function showError(msg) {
@@ -30,17 +30,17 @@ form.addEventListener('submit', async (e) => {
     const password = String(fd.get('password') || '');
     const body = { username, password };
 
-    if (!username || !password) return showError('Vui lòng nhập username và password');
+    if (!username || !password) return showError('Please enter username and password');
 
     if (mode === 'register') {
-        if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(username)) return showError('Username 3–32 ký tự: chữ, số, _ . -');
-        if (password.length < 8) return showError('Mật khẩu tối thiểu 8 ký tự');
-        if (password !== fd.get('confirmPassword')) return showError('Mật khẩu xác nhận không khớp');
+        if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(username)) return showError('Username must be 3–32 characters: letters, numbers, _ . -');
+        if (password.length < 8) return showError('Password must be at least 8 characters');
+        if (password !== fd.get('confirmPassword')) return showError('Passwords do not match');
         body.syncCurrentData = fd.get('syncCurrentData') === 'on';
     }
 
     submitBtn.disabled = true;
-    submitBtn.textContent = 'Đang xử lý...';
+    submitBtn.textContent = 'Processing...';
     try {
         const data = await api(mode === 'login' ? '/auth/login' : '/auth/register', { method: 'POST', body });
         setToken(data.token);
