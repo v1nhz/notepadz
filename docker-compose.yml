@@ -3,7 +3,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      no_cache: true
+    #  no_cache: true
     image: notepad:latest
     # Luôn build lại từ source mỗi lần deploy, không dùng image cũ / pull từ registry
     pull_policy: build
